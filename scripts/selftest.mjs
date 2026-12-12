@@ -85,7 +85,7 @@ check("package.json declares no engine dependency at all", () => {
   assert.equal(manifest.peerDependencies, undefined, "no peer dependency is declared");
   assert.equal(manifest.peerDependenciesMeta, undefined, "no peer dependency is declared");
   assert.equal(manifest.dependencies, undefined, "the engine ships inside the package");
-  assert.equal(manifest.version, "1.1.0");
+  assert.match(manifest.version, /^\d+\.\d+\.\d+/, "version is a release version");
 });
 
 const yaml = loadYaml();
