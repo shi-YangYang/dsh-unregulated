@@ -35,7 +35,7 @@ DeepSeek Harness（DSH）把模型行为拆在三层：组装好的系统提示�
 pnpm add /path/to/dsh-unregulated    # 本插件
 ```
 
-引擎随包内置，不需要第二个包，也没有版本门。安装后重启 DSH。在本仓库内开发时：
+引擎随包内置，不需要第二个包，也没有版本门。设置面板的更新检查读取本插件行配置里的 `updateUrl`：可填 JSON 源（`{ "version", "url" }`）或 GitHub 的 `releases/latest`；留空则面板显示未配置更新源。安装后重启 DSH。在本仓库内开发时：
 
 ```bash
 npm test                 # node:test 单元测试
@@ -44,7 +44,7 @@ node scripts/selftest.mjs  # 清单、补丁、文案、配图自检
 
 ## 用法
 
-点视口右下角悬浮的 `一键破甲` 胶囊，胶囊自身的文字随执行推进：
+点视口右下角悬浮的 `一键破甲` 胶囊，胶囊自身的文字随执行推进；胶囊右侧齿轮打开设置面板：状态 / 检查更新 / 日志（只读）。
 
 ```text
 一键破甲 · 0/n  →  破甲中 · <步名>  →  重启中  →  已生效 · n/n
@@ -76,9 +76,11 @@ Agent 侧调用同一套实现：`unregulated_activate` 跑完整流程，`unreg
 
 | 路由 | 方法 | 返回 |
 | --- | --- | --- |
-| `/dsh-unregulated/state` | `GET` | `{ ok, installed, runtime, applied, pending, total, effective, pendingRestart, progress, message, engine, prompt }` |
+| `/dsh-unregulated/state` | `GET` | `{ ok, installed, runtime, applied, pending, total, effective, pendingRestart, needsSwap, progress, message, engine, prompt }` |
 | `/dsh-unregulated/activate` | `POST` | `{ ok, partial, failed, steps, restart, state }` |
 | `/dsh-unregulated/restore` | `POST` | `{ ok, reverted, errors, shims, state }` |
+| `/dsh-unregulated/logs?lines=N` | `GET` | `{ ok, entries: [{ name, path, lines }] }`，只读固定日志文件，10..400 行 |
+| `/dsh-unregulated/update-check` | `GET` | `{ ok, current, latest, newer, url }` 或 `{ ok: false, error }` |
 
 路由拒绝跨站请求：`sec-fetch-site` 为 `cross-site`/`same-site` 一律 403，`Origin` 须为 `dsh-app://app` 或与 `Host` 一致；桌面壳转发时没有来源头，此时要求 `Host` 为回环地址。POST 需声明 `application/json`。输入区按钮与三个工具调用的是 `lib/actions.js` 里的同一套函数。
 

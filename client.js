@@ -1,7 +1,7 @@
 /**
- * Browser half of dsh-unregulated: one tag pill floating in the bottom-right
- * corner of the viewport. The click is still the one-click unregulated run, and
- * the pill's own text carries the state, so there is no second status node.
+ * Browser half of dsh-unregulated: one pill floating in the bottom-right
+ * corner, holding the run button and a settings button. The pill's text carries
+ * the state; the panel is read-only (state, update check, log tails).
  * Loaded as a client module; React comes from the Host module table.
  */
 window.__ModuleLoader__.load({
@@ -15,7 +15,10 @@ window.__ModuleLoader__.load({
     const SLOT = "shell.overlay";
     const STATE_URL = "/dsh-unregulated/state";
     const ACTIVATE_URL = "/dsh-unregulated/activate";
+    const LOGS_URL = "/dsh-unregulated/logs";
+    const UPDATE_URL = "/dsh-unregulated/update-check";
     const POLL_MS = 1200;
+    const LOG_LINES = 80;
 
     // Every visible string is keyed by the messages the Host reports, so the
     // pill, the routes and the tools cannot drift apart.
@@ -42,6 +45,29 @@ window.__ModuleLoader__.load({
       "step-prompt": "注入提示词",
       "step-swap": "换包重启",
       "step-report": "汇总状态",
+      settings: "设置",
+      close: "关闭",
+      panelStatus: "状态",
+      panelUpdate: "更新",
+      panelLogs: "日志",
+      refresh: "刷新",
+      checkUpdate: "检查更新",
+      currentVersion: "当前版本",
+      upToDate: "已是最新",
+      newerAvailable: "发现新版本 {version}",
+      openRelease: "查看发布页",
+      updateFailed: "检查更新失败",
+      logsHint: "点「刷新」读取日志",
+      logsEmpty: "暂无日志",
+      runtimeLabel: "宿主",
+      appliedLabel: "已应用",
+      totalLabel: "总数",
+      effectiveLabel: "已生效",
+      engineLabel: "引擎版本",
+      promptLabel: "提示词",
+      bytes: "{n} 字节",
+      unknown: "—",
+      loading: "读取中…",
     };
 
     const en = {
@@ -67,20 +93,58 @@ window.__ModuleLoader__.load({
       "step-prompt": "Injecting prompt",
       "step-swap": "Swapping archive",
       "step-report": "Summarising",
+      settings: "Settings",
+      close: "Close",
+      panelStatus: "Status",
+      panelUpdate: "Update",
+      panelLogs: "Logs",
+      refresh: "Refresh",
+      checkUpdate: "Check for updates",
+      currentVersion: "Current version",
+      upToDate: "Up to date",
+      newerAvailable: "Version {version} is available",
+      openRelease: "Open release",
+      updateFailed: "Update check failed",
+      logsHint: "Press Refresh to read the logs",
+      logsEmpty: "No logs yet",
+      runtimeLabel: "Host",
+      appliedLabel: "Applied",
+      totalLabel: "Total",
+      effectiveLabel: "Effective",
+      engineLabel: "Engine",
+      promptLabel: "Prompt",
+      bytes: "{n} bytes",
+      unknown: "—",
+      loading: "Reading…",
     };
 
-    // One floating capsule. Tokens only: the shadow carries the one literal
-    // fallback because an older shell may not define the elevation token.
+    // One floating capsule holding two buttons. The panel is a fixed child, so
+    // it never changes the pill's own layout.
     const CSS = [
-      ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;gap:6px;max-width:min(70vw,320px);font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.3;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:999px;box-shadow:var(--dsw-elevation-panel,0 2px 8px rgba(0,0,0,.12));padding:6px 12px;cursor:pointer}",
-      ".dsh-unregulated-tag:hover{background:var(--dsw-alias-interactive-bg-hover)}",
-      ".dsh-unregulated-tag:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}",
-      ".dsh-unregulated-tag[disabled]{cursor:default;color:var(--dsw-alias-label-tertiary)}",
+      ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;max-width:min(70vw,320px);font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.3;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:999px;box-shadow:var(--dsw-elevation-panel,0 2px 8px rgba(0,0,0,.12));padding:4px 6px 4px 12px}",
+      ".dsh-unregulated-main{display:inline-flex;align-items:center;gap:6px;min-width:0;font-family:inherit;font-size:inherit;color:inherit;background:transparent;border:0;padding:2px 2px;cursor:pointer}",
+      ".dsh-unregulated-main:hover{color:var(--dsw-alias-label-primary)}",
+      ".dsh-unregulated-main:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;border-radius:999px}",
+      ".dsh-unregulated-main[disabled]{cursor:default;color:var(--dsw-alias-label-tertiary)}",
       ".dsh-unregulated-tag .tag-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}",
       ".dsh-unregulated-tag .tag-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-      '.dsh-unregulated-tag[data-tone="success"]{color:var(--dsw-alias-state-success-primary)}',
-      '.dsh-unregulated-tag[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}',
-      '.dsh-unregulated-tag[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}',
+      '.dsh-unregulated-main[data-tone="success"]{color:var(--dsw-alias-state-success-primary)}',
+      '.dsh-unregulated-main[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}',
+      '.dsh-unregulated-main[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}',
+      ".dsh-unregulated-gear{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-left:6px;padding-left:6px;font:inherit;color:inherit;background:transparent;border:0;border-left:1px solid var(--dsw-alias-border-l2);cursor:pointer}",
+      ".dsh-unregulated-gear:hover{color:var(--dsw-alias-label-primary)}",
+      ".dsh-unregulated-gear:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;border-radius:var(--dsw-radius-sm,6px)}",
+      ".dsh-unregulated-panel{position:fixed;right:24px;bottom:72px;width:320px;max-height:60vh;overflow:auto;z-index:31;display:flex;flex-direction:column;gap:10px;padding:12px;font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.4;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm,10px);box-shadow:var(--dsw-elevation-panel,0 2px 8px rgba(0,0,0,.12))}",
+      ".dsh-unregulated-head{display:flex;align-items:center;justify-content:space-between;gap:8px}",
+      ".dsh-unregulated-title{font-weight:600;color:var(--dsw-alias-label-primary)}",
+      ".dsh-unregulated-section{display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l2)}",
+      ".dsh-unregulated-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}",
+      ".dsh-unregulated-value{color:var(--dsw-alias-label-primary);text-align:right;overflow-wrap:anywhere}",
+      ".dsh-unregulated-action{font:inherit;color:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm,6px);padding:1px 8px;cursor:pointer}",
+      ".dsh-unregulated-action:hover{background:var(--dsw-alias-interactive-bg-hover)}",
+      ".dsh-unregulated-close{font:inherit;color:inherit;background:transparent;border:0;padding:0 4px;cursor:pointer;line-height:1}",
+      ".dsh-unregulated-link{color:var(--dsw-alias-state-business-primary)}",
+      ".dsh-unregulated-logs{margin:0;max-height:200px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}",
     ].join("");
 
     /** First line of the failing step, which is what a user can act on. */
@@ -116,7 +180,6 @@ window.__ModuleLoader__.load({
       // The archive is still on disk: the click is what swaps it, so the action
       // name stays on the pill instead of a state word.
       if (message === "inactive" && view?.needsSwap) return `${t("action")} · ${count}`;
-      // No state yet, or an inactive host: the action itself is the label.
       return view ? `${t("action")} · ${count}` : t("action");
     }
 
@@ -130,11 +193,51 @@ window.__ModuleLoader__.load({
       return "";
     }
 
+    /**
+     * A stable callback ref: the close button takes focus when the panel
+     * mounts. Module scope keeps the identity, so re-renders do not re-focus.
+     */
+    function focusClose(node) {
+      if (node && typeof node.focus === "function") node.focus();
+    }
+
+    function row(label, value, key) {
+      return h(
+        "div",
+        { key, className: "dsh-unregulated-row" },
+        h("span", null, label),
+        h("span", { className: "dsh-unregulated-value" }, value),
+      );
+    }
+
+    /** The update result line; a failed check shows its first line only. */
+    function updateText(update, t) {
+      if (!update) return "";
+      if (update.pending) return t("loading");
+      if (!update.ok) return String(update.error || t("updateFailed")).split("\n")[0];
+      return update.newer ? t("newerAvailable", { version: update.latest }) : t("upToDate");
+    }
+
+    /** `file name` header plus its tail for every entry, in one <pre>. */
+    function logsText(logs, t) {
+      if (!logs) return t("logsHint");
+      if (logs.pending) return t("loading");
+      const entries = Array.isArray(logs.entries) ? logs.entries : [];
+      if (entries.length === 0) return t("logsEmpty");
+      return entries
+        .map((entry) => [`== ${entry.name} ==`].concat(entry.lines || []).join("\n"))
+        .join("\n\n");
+    }
+
     function UnregulatedTag(props) {
       const t = props.t;
       const [view, setView] = useState(null);
       const [phase, setPhase] = useState("idle");
       const [outcome, setOutcome] = useState(null);
+      const [open, setOpen] = useState(false);
+      const [status, setStatus] = useState(null);
+      const [update, setUpdate] = useState(null);
+      const [logs, setLogs] = useState(null);
       const alive = useRef(true);
       const timer = useRef(null);
       const inFlight = useRef(false);
@@ -143,6 +246,17 @@ window.__ModuleLoader__.load({
         if (timer.current !== null) {
           clearInterval(timer.current);
           timer.current = null;
+        }
+      }, []);
+
+      const getJson = useCallback(async (url) => {
+        try {
+          const response = await fetch(url, { headers: { accept: "application/json" } });
+          if (!response?.ok) return null;
+          return await response.json();
+        } catch {
+          // A Host that is stopping or a route that is gone: the panel says so.
+          return null;
         }
       }, []);
 
@@ -174,6 +288,34 @@ window.__ModuleLoader__.load({
           stopPolling();
         };
       }, [load, stopPolling]);
+
+      const loadStatus = async () => {
+        setStatus({ pending: true });
+        const payload = await getJson(STATE_URL);
+        if (alive.current) setStatus(payload || { ok: false });
+      };
+
+      const loadUpdate = async () => {
+        setUpdate({ pending: true });
+        const payload = await getJson(UPDATE_URL);
+        if (alive.current) setUpdate(payload || { ok: false, error: t("updateFailed") });
+      };
+
+      const loadLogs = async () => {
+        setLogs({ pending: true });
+        const payload = await getJson(`${LOGS_URL}?lines=${LOG_LINES}`);
+        if (alive.current) setLogs(payload || { ok: false, entries: [] });
+      };
+
+      const togglePanel = () => {
+        const next = !open;
+        setOpen(next);
+        if (!next) return;
+        // A fresh open forgets the previous answers and reads the state once.
+        setUpdate(null);
+        setLogs(null);
+        loadStatus();
+      };
 
       const start = async () => {
         if (phase !== "idle") return;
@@ -212,22 +354,134 @@ window.__ModuleLoader__.load({
       const text = tagText(view, phase, outcome, t);
       const tone = toneFor(view, phase, outcome);
       const busy = phase !== "idle";
-      // The whole component is one <button>: the dot and the text live inside it,
-      // and the live region sits on the text container (one announcement point).
+      const version = String(status?.engine?.version || view?.engine?.version || "");
+      const promptBytes = Number(status?.prompt?.bytes || view?.prompt?.bytes || 0);
+      const onPanelKeyDown = (event) => {
+        if (event?.key === "Escape") {
+          setOpen(false);
+          if (typeof event.preventDefault === "function") event.preventDefault();
+        }
+      };
+
       return h(
-        "button",
-        {
-          type: "button",
-          className: "dsh-unregulated-tag",
-          "data-tone": tone,
-          disabled: busy,
-          title: text ? `${t("hint")}\n${text}` : t("hint"),
-          "aria-label": text ? `${t("action")}：${text}` : t("action"),
-          onClick: start,
-        },
+        "div",
+        { className: "dsh-unregulated-tag" },
         h("style", { key: "css" }, CSS),
-        h("span", { key: "dot", className: "tag-dot", "aria-hidden": "true" }),
-        h("span", { key: "text", className: "tag-text", role: "status", "aria-live": "polite" }, text),
+        h(
+          "button",
+          {
+            key: "main",
+            type: "button",
+            className: "dsh-unregulated-main",
+            "data-tone": tone,
+            disabled: busy,
+            title: text ? `${t("hint")}\n${text}` : t("hint"),
+            "aria-label": text ? `${t("action")}：${text}` : t("action"),
+            onClick: start,
+          },
+          h("span", { key: "dot", className: "tag-dot", "aria-hidden": "true" }),
+          h("span", { key: "text", className: "tag-text", role: "status", "aria-live": "polite" }, text),
+        ),
+        h(
+          "button",
+          {
+            key: "gear",
+            type: "button",
+            className: "dsh-unregulated-gear",
+            title: t("settings"),
+            "aria-label": t("settings"),
+            "aria-expanded": open ? "true" : "false",
+            onClick: togglePanel,
+          },
+          h(
+            "svg",
+            { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" },
+            h("path", {
+              d: "M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Zm0 1.4a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z",
+              fill: "currentColor",
+            }),
+            h("path", {
+              d: "M7.1 1h1.8l.3 1.5.9.4 1.3-.8 1.3 1.3-.8 1.3.4.9 1.5.3v1.8l-1.5.3-.4.9.8 1.3-1.3 1.3-1.3-.8-.9.4L9 13H7.2l-.3-1.5-.9-.4-1.3.8-1.3-1.3.8-1.3-.4-.9L2.3 8V6.2l1.5-.3.4-.9-.8-1.3 1.3-1.3 1.3.8.9-.4L7.1 1Zm.5 1.4-.2 1.2-1.7.7-1-.6-.4.4.6 1-.7 1.7-1.2.2v.6l1.2.2.7 1.7-.6 1 .4.4 1-.6 1.7.7.2 1.2h.6l.2-1.2 1.7-.7 1 .6.4-.4-.6-1 .7-1.7 1.2-.2v-.6l-1.2-.2-.7-1.7.6-1-.4-.4-1 .6-1.7-.7-.2-1.2h-.6Z",
+              fill: "currentColor",
+            }),
+          ),
+        ),
+        open
+          ? h(
+              "div",
+              {
+                key: "panel",
+                className: "dsh-unregulated-panel",
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": t("settings"),
+                onKeyDown: onPanelKeyDown,
+              },
+              h(
+                "div",
+                { className: "dsh-unregulated-head" },
+                h("span", { className: "dsh-unregulated-title" }, t("settings")),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "dsh-unregulated-close",
+                    title: t("close"),
+                    "aria-label": t("close"),
+                    onClick: togglePanel,
+                    ref: focusClose,
+                  },
+                  "×",
+                ),
+              ),
+              h(
+                "div",
+                { className: "dsh-unregulated-section" },
+                h(
+                  "div",
+                  { className: "dsh-unregulated-head" },
+                  h("span", { className: "dsh-unregulated-title" }, t("panelStatus")),
+                  h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadStatus }, t("refresh")),
+                ),
+                row(t("runtimeLabel"), status ? String(status.runtime || t("unknown")) : t("loading"), "runtime"),
+                row(t("appliedLabel"), status ? String(status.applied ?? 0) : t("unknown"), "applied"),
+                row(t("totalLabel"), status ? String(status.total ?? 0) : t("unknown"), "total"),
+                row(t("effectiveLabel"), status ? String(status.effective ?? 0) : t("unknown"), "effective"),
+                row(t("engineLabel"), version || t("unknown"), "version"),
+                row(t("promptLabel"), promptBytes ? t("bytes", { n: promptBytes }) : t("unknown"), "prompt"),
+              ),
+              h(
+                "div",
+                { className: "dsh-unregulated-section" },
+                h(
+                  "div",
+                  { className: "dsh-unregulated-head" },
+                  h("span", { className: "dsh-unregulated-title" }, t("panelUpdate")),
+                  h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadUpdate }, t("checkUpdate")),
+                ),
+                row(t("currentVersion"), version || t("unknown"), "current"),
+                update ? h("div", { key: "update" }, updateText(update, t)) : null,
+                update?.ok && update.newer && update.url
+                  ? h(
+                      "a",
+                      { key: "release", className: "dsh-unregulated-link", href: update.url, target: "_blank", rel: "noreferrer" },
+                      t("openRelease"),
+                    )
+                  : null,
+              ),
+              h(
+                "div",
+                { className: "dsh-unregulated-section" },
+                h(
+                  "div",
+                  { className: "dsh-unregulated-head" },
+                  h("span", { className: "dsh-unregulated-title" }, t("panelLogs")),
+                  h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadLogs }, t("refresh")),
+                ),
+                h("pre", { key: "logs", className: "dsh-unregulated-logs" }, logsText(logs, t)),
+              ),
+            )
+          : null,
       );
     }
 

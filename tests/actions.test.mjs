@@ -1,5 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Failing runs write a trail under $DSH_HOME; keep it out of the real home.
+process.env.DSH_HOME = mkdtempSync(join(tmpdir(), "dsh-unregulated-test-"));
+
 import { activate, activateText, readState, restore, restoreText, stateText } from "../lib/actions.js";
 
 const HOST = "/Applications/DeepSeek Harness.app/Contents/Resources/app/dsh/node_modules/@deepseek-ai";

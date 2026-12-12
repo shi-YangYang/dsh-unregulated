@@ -1,0 +1,30 @@
+# A tag is the only thing that publishes: the same suite the CI runs, then an
+# npm pack tarball attached to the GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Unit tests
+        run: npm test
+      - name: Package self-check
+        run: node scripts/selftest.mjs
+      - name: Pack the bundle
+        run: npm pack
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dsh-unregulated-*.tgz
+          generate_release_notes: true

@@ -12,3 +12,5 @@
       inject: [systemPrompt, tools]
       config:
         enabled: true
+        # Update check feed. Empty disables the check and the panel says so.
+        updateUrl: ""

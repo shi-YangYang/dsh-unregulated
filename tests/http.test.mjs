@@ -37,6 +37,14 @@ function actions() {
       calls.push("restore");
       return { ok: true, marker: "restore" };
     },
+    readLogs: async (options) => {
+      calls.push(["readLogs", options]);
+      return { ok: true, marker: "logs" };
+    },
+    checkUpdate: async (options) => {
+      calls.push(["checkUpdate", options]);
+      return { ok: true, marker: "update" };
+    },
   };
 }
 
@@ -52,13 +60,58 @@ const LOOPBACK = { host: PORT };
 const SAME_ORIGIN = { "sec-fetch-site": "same-origin", ...LOOPBACK };
 const JSON_HEADERS = { "content-type": "application/json", ...SAME_ORIGIN };
 
-test("the three routes keep their paths and methods", () => {
+test("the five routes keep their paths and methods", () => {
   const routes = routeHandlers({}, actions());
   assert.deepEqual(routes.map((entry) => [entry.path, entry.method]), [
     [ROUTES.state, "GET"],
     [ROUTES.activate, "POST"],
     [ROUTES.restore, "POST"],
+    [ROUTES.logs, "GET"],
+    [ROUTES.update, "GET"],
   ]);
+});
+
+test("the logs route passes the requested line count through", async () => {
+  const stub = actions();
+  const routes = routeHandlers({}, stub);
+  const res = response();
+  await route(routes, ROUTES.logs).handler(
+    request({ url: `${ROUTES.logs}?lines=200`, headers: SAME_ORIGIN }),
+    res,
+  );
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(res.body), { ok: true, marker: "logs" });
+  assert.deepEqual(stub.calls, [["readLogs", { lines: "200" }]]);
+
+  const bare = response();
+  await route(routes, ROUTES.logs).handler(request({ url: ROUTES.logs, headers: SAME_ORIGIN }), bare);
+  assert.deepEqual(stub.calls.at(-1), ["readLogs", { lines: "" }], "no query means the default tail");
+});
+
+test("the update route hands the configured feed to the checker", async () => {
+  const stub = actions();
+  const routes = routeHandlers({}, stub, { updateUrl: "https://example.test/latest.json" });
+  const res = response();
+  await route(routes, ROUTES.update).handler(request({ headers: SAME_ORIGIN }), res);
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(res.body), { ok: true, marker: "update" });
+  assert.deepEqual(stub.calls, [["checkUpdate", { updateUrl: "https://example.test/latest.json" }]]);
+});
+
+test("the read-only routes refuse a wrong method and a cross-site request", async () => {
+  for (const path of [ROUTES.logs, ROUTES.update]) {
+    const stub = actions();
+    const routes = routeHandlers({}, stub);
+    const wrongMethod = response();
+    await route(routes, path).handler(request({ method: "POST", headers: SAME_ORIGIN }), wrongMethod);
+    assert.equal(wrongMethod.status, 405);
+    assert.equal(wrongMethod.headers.allow, "GET");
+
+    const crossSite = response();
+    await route(routes, path).handler(request({ headers: { "sec-fetch-site": "cross-site", ...LOOPBACK } }), crossSite);
+    assert.equal(crossSite.status, 403);
+    assert.deepEqual(stub.calls, [], `${path} refuses before the operation runs`);
+  }
 });
 
 test("a cross-site request is refused before the operation runs", async () => {
@@ -207,11 +260,18 @@ test("installHttp registers the routes on the injected web server and disposes t
       return () => cleanup();
     },
   };
-  const dispose = installHttp(ctx);
-  assert.equal(registered.length, 3);
-  assert.deepEqual(registered.map((entry) => entry.kind), ["exact", "exact", "exact"]);
+  const dispose = installHttp(ctx, { updateUrl: "" });
+  assert.equal(registered.length, 5);
+  assert.deepEqual(registered.map((entry) => entry.kind), ["exact", "exact", "exact", "exact", "exact"]);
+  assert.deepEqual(registered.map((entry) => entry.path), [
+    ROUTES.state,
+    ROUTES.activate,
+    ROUTES.restore,
+    ROUTES.logs,
+    ROUTES.update,
+  ]);
   dispose();
-  assert.equal(disposed.length, 3);
+  assert.equal(disposed.length, 5);
 });
 
 test("sameOrigin and isJson read the headers the bridge relies on", () => {

@@ -35,7 +35,7 @@ Requires DSH 0.2.x. Install this bundle in the profile that runs the desktop app
 pnpm add /path/to/dsh-unregulated
 ```
 
-The engine ships inside the package, so there is no second package to install and no version gate. Restart DSH after installing. For development in this repository:
+The engine ships inside the package, so there is no second package to install and no version gate. The settings panel's update check points at the feed in this bundle's row config — set `updateUrl` to a JSON feed (`{ "version", "url" }`) or a GitHub `releases/latest` endpoint; leave it empty and the panel says the check is unconfigured. Restart DSH after installing. For development in this repository:
 
 ```bash
 npm test                 # node:test unit tests
@@ -44,7 +44,7 @@ node scripts/selftest.mjs  # manifest, patch, locale, artwork checks
 
 ## Usage
 
-Click the `一键破甲` pill floating in the bottom-right corner; its own text reports the state as the run goes:
+Click the `一键破甲` pill floating in the bottom-right corner; its own text reports the state as the run goes. The gear at the pill's right opens the settings panel: status, update check and log tails (read-only).
 
 ```text
 一键破甲 · 0/n  →  破甲中 · <step>  →  重启中  →  已生效 · n/n
@@ -76,9 +76,11 @@ The first failure stops the remaining steps and is returned with its reason. A s
 
 | Route | Method | Body |
 | --- | --- | --- |
-| `/dsh-unregulated/state` | `GET` | `{ ok, installed, runtime, applied, pending, total, effective, pendingRestart, progress, message, engine, prompt }` |
+| `/dsh-unregulated/state` | `GET` | `{ ok, installed, runtime, applied, pending, total, effective, pendingRestart, needsSwap, progress, message, engine, prompt }` |
 | `/dsh-unregulated/activate` | `POST` | `{ ok, partial, failed, steps, restart, state }` |
 | `/dsh-unregulated/restore` | `POST` | `{ ok, reverted, errors, shims, state }` |
+| `/dsh-unregulated/logs?lines=N` | `GET` | `{ ok, entries: [{ name, path, lines }] }` — fixed log files only, 10..400 lines |
+| `/dsh-unregulated/update-check` | `GET` | `{ ok, current, latest, newer, url }` or `{ ok: false, error }` |
 
 Routes refuse cross-site requests: `sec-fetch-site` `cross-site` or `same-site` answers 403, a present `Origin` must be `dsh-app://app` or match `Host`, and a request without origin headers must address a loopback `Host` (the desktop shell forwards page requests that way). A POST body must be declared as `application/json`. The composer button and the three tools call the same functions in `lib/actions.js`.
 

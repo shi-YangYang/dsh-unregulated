@@ -1,6 +1,6 @@
 /**
  * Host half of dsh-unregulated: one prompt section, three agent tools, and the
- * three HTTP routes the composer button calls.
+ * five HTTP routes the client half calls.
  *
  * @module dsh-unregulated
  */
@@ -66,5 +66,5 @@ export function apply(ctx, config) {
       restoreText(await restore()),
     ),
   );
-  installHttp(ctx);
+  installHttp(ctx, config);
 }

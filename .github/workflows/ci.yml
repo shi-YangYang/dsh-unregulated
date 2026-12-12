@@ -1,0 +1,26 @@
+# Tests and the package self-check. The bundle has no runtime or dev
+# dependencies, so there is no install step: the checkout runs the suite as-is.
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Unit tests
+        run: npm test
+      - name: Package self-check
+        # Without a DSH profile the YAML checks are skipped by design; that is
+        # not a failure and needs no extra dependency.
+        run: node scripts/selftest.mjs
