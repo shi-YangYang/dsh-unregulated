@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { installHttp, isJson, routeHandlers, ROUTES, sameOrigin } from "../lib/http.js";
 
 function request(overrides = {}) {
@@ -95,7 +96,8 @@ test("the update route hands the configured feed to the checker", async () => {
   await route(routes, ROUTES.update).handler(request({ headers: SAME_ORIGIN }), res);
   assert.equal(res.status, 200);
   assert.deepEqual(JSON.parse(res.body), { ok: true, marker: "update" });
-  assert.deepEqual(stub.calls, [["checkUpdate", { updateUrl: "https://example.test/latest.json" }]]);
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.deepEqual(stub.calls, [["checkUpdate", { updateUrl: "https://example.test/latest.json", current: version }]]);
 });
 
 test("the read-only routes refuse a wrong method and a cross-site request", async () => {
