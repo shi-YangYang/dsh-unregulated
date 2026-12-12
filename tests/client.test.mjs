@@ -28,12 +28,14 @@ function loadClient(stubs = {}) {
       },
     },
   };
-  new Function("window", "document", "fetch", "setInterval", "clearInterval", SOURCE)(
+  new Function("window", "document", "fetch", "setInterval", "clearInterval", "setTimeout", "clearTimeout", SOURCE)(
     windowStub,
     stubs.document,
     stubs.fetch || (async () => ({ ok: false, json: async () => ({}) })),
     stubs.setInterval || (() => 0),
     stubs.clearInterval || noop,
+    stubs.setTimeout || globalThis.setTimeout.bind(globalThis),
+    stubs.clearTimeout || globalThis.clearTimeout.bind(globalThis),
   );
   assert.ok(registration, "client.js registers a lazy factory");
   return registration;
@@ -643,7 +645,7 @@ test("the pill keeps the operating hint in its title and names itself", async ()
   const button = harness.button(tree);
   assert.ok(button.props.title.startsWith("点击后解包宿主、写入全部补丁并换走 app.asar"));
   assert.match(button.props.title, /桌面版会自动重启，当前会话结束/);
-  assert.ok(button.props.title.endsWith("\n已生效 · 60/60"), button.props.title);
+  assert.match(button.props.title, /\n已生效 · 60\/60\n已生效，可在设置中关闭$/, button.props.title);
   assert.equal(button.props["aria-label"], "一键破甲：已生效 · 60/60");
   const live = findByClass(tree, "tag-text");
   assert.equal(live.props.role, "status");
@@ -667,7 +669,8 @@ test("the capsule is a fixed pill in the bottom-right corner, colored by tokens"
   assert.match(css, /\.dsh-unregulated-main\{[^}]*padding:9px 16px;gap:7px/);
   assert.match(css, /font-weight:var\(--dsw-font-xs-13-font-weight,500\)/);
   assert.match(css, /color:var\(--dsw-alias-label-primary\)/);
-  assert.match(css, /\.dsh-unregulated-main:hover\{background:var\(--dsw-alias-interactive-bg-hover\)\}/);
+  assert.match(css, /\.dsh-unregulated-main:not\(:disabled\):hover\{background:var\(--dsw-alias-interactive-bg-hover\)\}/,);
+  assert.equal(css.includes(".dsh-unregulated-main:hover"), false, "a locked pill shows no hover fill");
   assert.match(css, /\.tag-dot\{width:7px;height:7px;border-radius:50%;background:currentColor/);
   assert.match(css, /\.dsh-unregulated-main\[data-tone="success"\]\{color:var\(--dsw-alias-state-success-primary\)\}/);
   assert.match(css, /\.dsh-unregulated-main\[data-tone="warn"\]\{color:var\(--dsw-alias-state-warn-primary\)\}/);
@@ -1008,6 +1011,119 @@ test("a missing document does not break the panel", async () => {
   assert.doesNotThrow(() => harness.gear(harness.render()).props.onClick());
   await settle();
   assert.ok(harness.panel(harness.render()), "the modal still opens without a document");
+});
+
+test("a ready host locks the main button and says where to turn it off", async () => {
+  const { harness } = viewHarness({ message: "ready", applied: 60, total: 60, effective: 60 });
+  harness.render();
+  await settle();
+  const tree = harness.render();
+  assert.equal(harness.button(tree).props.disabled, true, "nothing left to do when it is already active");
+  assert.equal(harness.text(tree), "已生效 · 60/60");
+  assert.match(harness.button(tree).props.title, /已生效，可在设置中关闭/);
+  assert.equal(harness.gear(tree).props.disabled, undefined, "the settings gear stays usable");
+});
+
+test("a host that carries no patches shows the action without a count", async () => {
+  const empty = viewHarness({ message: "inactive", applied: 0, total: 0, effective: 0 });
+  empty.harness.render();
+  await settle();
+  assert.equal(empty.harness.text(empty.harness.render()), "一键破甲");
+  assert.equal(empty.harness.text(empty.harness.render()).includes("0/0"), false);
+
+  const carrying = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
+  carrying.harness.render();
+  await settle();
+  assert.equal(carrying.harness.text(carrying.harness.render()), "一键破甲 · 0/60");
+});
+
+test("the close button asks twice, then closes and refreshes the state", async () => {
+  const calls = [];
+  let closed = false;
+  const harness = setup({
+    fetch: async (url, options) => {
+      calls.push(options?.method ? `${options.method} ${url}` : url);
+      if (url === STATE_URL) {
+        return {
+          ok: true,
+          json: async () => (closed
+            ? { message: "inactive", applied: 0, total: 0, effective: 0 }
+            : { message: "ready", applied: 60, total: 60, effective: 60 }),
+        };
+      }
+      if (url === "/dsh-unregulated/deactivate") {
+        closed = true;
+        return {
+          ok: true,
+          json: async () => ({ ok: true, steps: [], restart: { mode: "queued" }, state: { message: "inactive", applied: 0, total: 0 } }),
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    },
+  });
+  harness.render();
+  await settle();
+  await harness.gear(harness.render()).props.onClick();
+  await settle();
+  const close = () => findAll(harness.panel(harness.render()), (node) => node.props?.className === "dsh-unregulated-danger")[0];
+
+  assert.equal(textOf(close()), "关闭破甲");
+  assert.equal(close().props.disabled, false);
+  await close().props.onClick();
+  await settle();
+  assert.equal(textOf(close()), "确认关闭？", "the first click only asks");
+  assert.equal(calls.includes("POST /dsh-unregulated/deactivate"), false);
+
+  const before = calls.filter((url) => url === STATE_URL).length;
+  await close().props.onClick();
+  await settle();
+  assert.equal(calls.includes("POST /dsh-unregulated/deactivate"), true);
+  assert.equal(calls.filter((url) => url === STATE_URL).length, before + 1, "the panel reloads the state after closing");
+  const after = harness.render();
+  assert.match(textOf(harness.panel(after)), /已关闭：重启 DSH 后回到原版/);
+  assert.equal(harness.text(after), "一键破甲", "the pill drops back to the action with no count");
+  assert.equal(harness.button(after).props.disabled, false, "and it can be clicked again");
+  const again = findAll(harness.panel(after), (node) => node.props?.className === "dsh-unregulated-danger")[0];
+  assert.equal(textOf(again), "已关闭");
+  assert.equal(again.props.disabled, true);
+});
+
+test("the confirm step gives up after five seconds", async () => {
+  const timers = [];
+  const harness = setup({
+    setInterval: () => 0,
+    setTimeout: (fn, ms) => {
+      timers.push({ fn, ms });
+      return timers.length;
+    },
+    clearTimeout: () => {},
+    fetch: async (url) => (url === STATE_URL
+      ? { ok: true, json: async () => ({ message: "ready", applied: 60, total: 60, effective: 60 }) }
+      : { ok: false, json: async () => ({}) }),
+  });
+  harness.render();
+  await settle();
+  await harness.gear(harness.render()).props.onClick();
+  await settle();
+  const close = () => findAll(harness.panel(harness.render()), (node) => node.props?.className === "dsh-unregulated-danger")[0];
+  await close().props.onClick();
+  await settle();
+  assert.equal(textOf(close()), "确认关闭？");
+  assert.equal(timers.at(-1).ms, 5000, "the confirm expires after five seconds");
+  timers.at(-1).fn();
+  await settle();
+  assert.equal(textOf(close()), "关闭破甲", "the label falls back to the plain action");
+});
+
+test("a host that is not active shows a disabled 已关闭 button", async () => {
+  const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
+  harness.render();
+  await settle();
+  await harness.gear(harness.render()).props.onClick();
+  await settle();
+  const close = findAll(harness.panel(harness.render()), (node) => node.props?.className === "dsh-unregulated-danger")[0];
+  assert.equal(textOf(close), "已关闭");
+  assert.equal(close.props.disabled, true);
 });
 
 test("the poll never stacks a second state request", async () => {

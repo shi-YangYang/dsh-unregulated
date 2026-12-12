@@ -7,7 +7,8 @@ import { join } from "node:path";
 // Failing runs write a trail under $DSH_HOME; keep it out of the real home.
 process.env.DSH_HOME = mkdtempSync(join(tmpdir(), "dsh-unregulated-test-"));
 
-import { activate, activateText, readState, restore, restoreText, stateText } from "../lib/actions.js";
+import { readFileSync } from "node:fs";
+import { activate, activateText, deactivate, readState, restore, restoreText, stateText } from "../lib/actions.js";
 
 const HOST = "/Applications/DeepSeek Harness.app/Contents/Resources/app/dsh/node_modules/@deepseek-ai";
 
@@ -38,6 +39,10 @@ function engineStub(overrides = {}) {
     relaunchDesktop: () => {
       calls.push("relaunchDesktop");
       return { relaunched: true, exe: "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" };
+    },
+    restoreSealedArchive: () => {
+      calls.push("restoreSealedArchive");
+      return { restored: true, path: join(process.env.DSH_HOME, "app.asar") };
     },
     gatherState: async () => ({
       ai_base: HOST,
@@ -242,6 +247,112 @@ test("a second click during a run is rejected as busy", async () => {
   assert.equal(done.ok, true);
   const third = await activate({ engine: stub.module });
   assert.equal(third.ok, true);
+});
+
+test("deactivate runs its six steps in order and closes the prompt", async () => {
+  const stub = engineStub();
+  const statePath = join(process.env.DSH_HOME, "dsh-unregulated", "prompt-state.json");
+  const result = await deactivate({ engine: stub.module });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.steps.map((step) => step.id), ["engine", "patches", "shims", "archive", "prompt", "restart"]);
+  assert.equal(result.steps.every((step) => step.status === "ok"), true);
+  assert.match(result.steps[1].detail, /reverted 1 · errors 0/);
+  assert.match(result.steps[3].detail, /已还原/);
+  assert.equal(result.restart.mode, "queued");
+  assert.deepEqual(JSON.parse(readFileSync(statePath, "utf8")), { enabled: false }, "the prompt switch is off on disk");
+  assert.deepEqual(
+    stub.calls.filter((call) => ["revertAllHosts", "revertAllShims", "restoreSealedArchive", "relaunchDesktop"].includes(call)),
+    ["revertAllHosts", "revertAllShims", "restoreSealedArchive", "relaunchDesktop"],
+  );
+});
+
+test("a failing revert stops deactivate before the archive and the prompt", async () => {
+  const stub = engineStub({
+    core: {
+      revertAllHosts: async () => {
+        throw new Error("host is read-only");
+      },
+    },
+  });
+  const result = await deactivate({ engine: stub.module });
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.steps.map((step) => [step.id, step.status]), [["engine", "ok"], ["patches", "failed"]]);
+  assert.equal(result.steps[1].detail, "host is read-only");
+  for (const skipped of ["revertAllShims", "restoreSealedArchive", "relaunchDesktop"]) {
+    assert.equal(stub.calls.includes(skipped), false, `${skipped} is skipped`);
+  }
+});
+
+test("deactivate and activate share one run gate", async () => {
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const stub = engineStub({
+    core: {
+      applyPatchesAllHosts: async () => {
+        await gate;
+        return { report: {} };
+      },
+    },
+  });
+  const first = activate({ engine: stub.module });
+  await new Promise((resolve) => setImmediate(resolve));
+  const blocked = await deactivate({ engine: stub.module });
+  assert.deepEqual(blocked, { ok: false, busy: true, steps: [] });
+  release();
+  await first;
+  const after = await deactivate({ engine: stub.module });
+  assert.equal(after.ok, true);
+});
+
+test("an archive with nothing left to do is reported, not treated as a failure", async () => {
+  for (const [result, expected] of [
+    [{ restored: false, reason: "already", path: "/x/app.asar" }, /归档已存在/],
+    [{ restored: false, reason: "no-backup", path: "/x/app.asar" }, /找不到 app\.asar\.bak/],
+    [{ restored: false, reason: "no-archive" }, /没有归档层/],
+  ]) {
+    const stub = engineStub({ core: { restoreSealedArchive: () => result } });
+    const run = await deactivate({ engine: stub.module });
+    assert.equal(run.ok, true, `reason ${result.reason} still closes the rest`);
+    const archive = run.steps.find((step) => step.id === "archive");
+    assert.equal(archive.status, "ok");
+    assert.match(archive.detail, expected);
+  }
+});
+
+test("a failed archive rename stops before the prompt switch", async () => {
+  const stub = engineStub({
+    core: { restoreSealedArchive: () => ({ restored: false, reason: "rename-failed", error: "EACCES" }) },
+  });
+  const result = await deactivate({ engine: stub.module });
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.steps.map((step) => [step.id, step.status]), [
+    ["engine", "ok"],
+    ["patches", "ok"],
+    ["shims", "ok"],
+    ["archive", "failed"],
+  ]);
+  assert.match(result.steps.at(-1).detail, /EACCES/);
+  assert.equal(stub.calls.includes("relaunchDesktop"), false);
+});
+
+test("a relaunch that cannot find the host leaves a manual restart", async () => {
+  const stub = engineStub({ core: { relaunchDesktop: () => ({ relaunched: false, error: "未找到桌面宿主" }) } });
+  const result = await deactivate({ engine: stub.module });
+  assert.equal(result.ok, true);
+  assert.equal(result.restart.mode, "manual");
+  assert.match(result.restart.detail, /重启 DSH 后回到原版/);
+});
+
+test("activate switches the prompt back on", async () => {
+  const stub = engineStub();
+  const statePath = join(process.env.DSH_HOME, "dsh-unregulated", "prompt-state.json");
+  await deactivate({ engine: stub.module });
+  assert.deepEqual(JSON.parse(readFileSync(statePath, "utf8")), { enabled: false });
+  const run = await activate({ engine: stub.module });
+  assert.equal(run.ok, true);
+  assert.deepEqual(JSON.parse(readFileSync(statePath, "utf8")), { enabled: true });
 });
 
 test("readState maps engine tallies onto the button fields", async () => {

@@ -52,9 +52,11 @@ Click the `一键破甲` pill floating in the bottom-right corner; its own text 
 
 `待重启 · n/n` is the other wait: the archive is already moved away, so a click just relaunches the desktop app. While `app.asar` is still on disk the pill stays on `一键破甲 · n/n`, because that click has to swap the archive first — a plain restart would change nothing.
 
-The denominator counts only the patches this Host can carry (applied plus still pending), so the skipped ones never keep the button off `已生效 · n/n` after the restart.
+The denominator counts only the patches this Host can carry (applied plus still pending), so the skipped ones never keep the button off `已生效 · n/n` after the restart. Once it reads `已生效`, the pill is locked — there is nothing left to apply — and its tooltip points at the place that can undo it.
 
 The click unpacks the Host if the archive is still sealed, applies every patch, writes the command shims, injects this bundle's prompt, then swaps `app.asar` and restarts the desktop app. That restart ends the current session, and the line shows `重启中…`. When the archive is already gone, nothing is swapped and the click only relaunches the desktop app (`重启中`); on `dsh web` it shows `完成，重启 DSH 后生效` instead.
+
+To undo everything, open Settings and use the **破甲** section: the first click arms the confirm, the second one closes it. Closing reverts every patch and shim, moves `app.asar.bak` back to `app.asar`, switches the prompt off (`$DSH_HOME/dsh-unregulated/prompt-state.json`) and relaunches the desktop app, so the next start runs the stock install. The pill returns to `一键破甲`, and clicking it later switches the prompt back on.
 
 The agent reaches the same implementation through three tools: `unregulated_activate` runs the whole flow, `unregulated_status` reads the current state, and `unregulated_restore` reverts every patch and shim.
 
@@ -79,6 +81,7 @@ The first failure stops the remaining steps and is returned with its reason. A s
 | `/dsh-unregulated/state` | `GET` | `{ ok, installed, runtime, applied, pending, total, effective, pendingRestart, needsSwap, progress, message, engine, prompt }` |
 | `/dsh-unregulated/activate` | `POST` | `{ ok, partial, failed, steps, restart, state }` |
 | `/dsh-unregulated/restore` | `POST` | `{ ok, reverted, errors, shims, state }` |
+| `/dsh-unregulated/deactivate` | `POST` | `{ ok, steps, restart, state }` — closes the unregulated state (revert, archive, prompt off, relaunch) |
 | `/dsh-unregulated/logs?lines=N` | `GET` | `{ ok, entries: [{ name, path, lines }] }` — fixed log files only, 10..400 lines |
 | `/dsh-unregulated/update-check` | `GET` | `{ ok, current, latest, newer, url }` or `{ ok: false, error }` |
 

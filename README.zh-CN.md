@@ -52,9 +52,11 @@ node scripts/selftest.mjs  # 清单、补丁、文案、配图自检
 
 `待重启 · n/n` 是另一种等待：归档已经换走，点一下就是重启桌面版。归档仍在磁盘上时胶囊保持 `一键破甲 · n/n`，因为这一下要先换包——光重启不会生效。
 
-计数分母只数本宿主可承载的补丁（已应用 + 待应用），引擎跳过的补丁不计入，所以换包重启后应显示「已生效 · n/n」。
+计数分母只数本宿主可承载的补丁（已应用 + 待应用），引擎跳过的补丁不计入，所以换包重启后应显示「已生效 · n/n」。进入「已生效」后胶囊主按钮锁定（已经没有可打的补丁），悬停提示会告诉你到设置里关闭。
 
 点击后先解包仍在密封状态的宿主，再打全部补丁、写命令包装、注入随包提示词，然后换走 `app.asar` 并重启桌面版；这次重启会结束当前会话，状态行显示「正在重启…」。归档已换走时不换包，点一下只重启桌面版（显示「重启中」）；宿主是 `dsh web` 时显示「完成，重启 DSH 后生效」。
+
+要撤销全部改动，打开设置面板的「破甲」分区：第一次点击进入确认，第二次才真正关闭——回滚全部补丁与命令包装、把 `app.asar.bak` 还原成 `app.asar`、关闭提示词（`$DSH_HOME/dsh-unregulated/prompt-state.json`）并重启桌面版，下次启动即回到原版。之前胶囊会回到「一键破甲」，之后再点它会把提示词重新打开。
 
 Agent 侧调用同一套实现：`unregulated_activate` 跑完整流程，`unregulated_status` 读当前状态，`unregulated_restore` 回滚全部补丁与命令包装。
 
@@ -79,6 +81,7 @@ Agent 侧调用同一套实现：`unregulated_activate` 跑完整流程，`unreg
 | `/dsh-unregulated/state` | `GET` | `{ ok, installed, runtime, applied, pending, total, effective, pendingRestart, needsSwap, progress, message, engine, prompt }` |
 | `/dsh-unregulated/activate` | `POST` | `{ ok, partial, failed, steps, restart, state }` |
 | `/dsh-unregulated/restore` | `POST` | `{ ok, reverted, errors, shims, state }` |
+| `/dsh-unregulated/deactivate` | `POST` | `{ ok, steps, restart, state }`，关闭破甲（回滚 → 还原归档 → 关提示词 → 重启） |
 | `/dsh-unregulated/logs?lines=N` | `GET` | `{ ok, entries: [{ name, path, lines }] }`，只读固定日志文件，10..400 行 |
 | `/dsh-unregulated/update-check` | `GET` | `{ ok, current, latest, newer, url }` 或 `{ ok: false, error }` |
 

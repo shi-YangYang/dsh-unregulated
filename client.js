@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
     const ACTIVATE_URL = "/dsh-unregulated/activate";
     const LOGS_URL = "/dsh-unregulated/logs";
     const UPDATE_URL = "/dsh-unregulated/update-check";
+    const DEACTIVATE_URL = "/dsh-unregulated/deactivate";
     const POLL_MS = 1200;
     const LOG_LINES = 80;
 
@@ -72,6 +73,13 @@ window.__ModuleLoader__.load({
       runtimeUnpacked: "已解包",
       runtimeWeb: "网页版",
       runtimeUnknown: "未知",
+      readyHint: "已生效，可在设置中关闭",
+      panelDisable: "破甲",
+      disableAction: "关闭破甲",
+      confirmDisable: "确认关闭？",
+      disabledState: "已关闭",
+      disabling: "关闭中…",
+      disableDone: "已关闭：重启 DSH 后回到原版",
     };
 
     const en = {
@@ -124,6 +132,13 @@ window.__ModuleLoader__.load({
       runtimeUnpacked: "Unpacked",
       runtimeWeb: "Web",
       runtimeUnknown: "Unknown",
+      readyHint: "Active — turn it off in Settings",
+      panelDisable: "Unregulated",
+      disableAction: "Turn off",
+      confirmDisable: "Turn off?",
+      disabledState: "Off",
+      disabling: "Turning off…",
+      disableDone: "Off; restart DSH to return to the stock install",
     };
 
     // One floating capsule holding two buttons; the settings panel is a modal
@@ -133,7 +148,7 @@ window.__ModuleLoader__.load({
       // The capsule is a container only: the two buttons own their own padding.
       ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;background:var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base));border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-panel);box-shadow:var(--dsw-elevation-soft,0 2px 8px rgba(0,0,0,.10));font-family:var(--dsw-font-family);font-size:var(--dsw-font-xs-13-font-size,13px);line-height:var(--dsw-font-xs-13-line-height,18px);overflow:hidden}",
       ".dsh-unregulated-main{display:inline-flex;align-items:center;padding:9px 16px;gap:7px;font:inherit;font-weight:var(--dsw-font-xs-13-font-weight,500);color:var(--dsw-alias-label-primary);background:transparent;border:0;cursor:pointer}",
-      ".dsh-unregulated-main:hover{background:var(--dsw-alias-interactive-bg-hover)}",
+      ".dsh-unregulated-main:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover)}",
       ".dsh-unregulated-main:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px}",
       ".dsh-unregulated-main[disabled]{cursor:default;color:var(--dsw-alias-label-tertiary)}",
       ".dsh-unregulated-tag .tag-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:0 0 auto}",
@@ -163,6 +178,10 @@ window.__ModuleLoader__.load({
       ".dsh-unregulated-action{height:26px;padding:0 10px;border-radius:var(--dsw-radius-sm);border:0.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-button-elevated-fill);color:var(--dsw-alias-label-primary);font-family:inherit;font-size:var(--dsw-font-xxs-12);cursor:pointer}",
       ".dsh-unregulated-action:hover{background:var(--dsw-alias-interactive-bg-hover)}",
       ".dsh-unregulated-action:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:1px}",
+      ".dsh-unregulated-danger{height:26px;padding:0 10px;border-radius:var(--dsw-radius-sm);border:0.5px solid var(--dsw-alias-border-l3);background:transparent;color:var(--dsw-alias-state-error-primary);font-family:inherit;font-size:var(--dsw-font-xxs-12);cursor:pointer}",
+      ".dsh-unregulated-danger:hover{background:var(--dsw-alias-interactive-bg-hover)}",
+      ".dsh-unregulated-danger:disabled{cursor:default;color:var(--dsw-alias-label-tertiary)}",
+      ".dsh-unregulated-danger:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:1px}",
       ".dsh-unregulated-logs{margin:0;padding:10px 12px;max-height:200px;overflow:auto;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2);border:0.5px solid var(--dsw-alias-border-l1);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:16px;white-space:pre-wrap;color:var(--dsw-alias-label-secondary)}",
       ".dsh-unregulated-link{color:var(--dsw-alias-brand-primary);text-decoration:none}",
       ".dsh-unregulated-link:hover{text-decoration:underline}",
@@ -194,14 +213,17 @@ window.__ModuleLoader__.load({
         const step = stepText(view?.progress, t);
         return step ? `${t("running")} · ${step}` : t("running");
       }
-      const count = `${Number(view?.applied ?? view?.effective ?? 0)}/${Number(view?.total ?? 0)}`;
+      const total = Number(view?.total ?? 0);
+      const count = `${Number(view?.applied ?? view?.effective ?? 0)}/${total}`;
       const message = String(view?.message || "");
       if (message === "ready" || message === "pending-restart") return `${t(message)} · ${count}`;
       if (message === "engine-missing" || message === "missing-ai-base" || message === "state-failed") return t(message);
+      // After a close the host carries nothing: a `0/0` count would be noise.
+      const action = total > 0 ? `${t("action")} · ${count}` : t("action");
       // The archive is still on disk: the click is what swaps it, so the action
       // name stays on the pill instead of a state word.
-      if (message === "inactive" && view?.needsSwap) return `${t("action")} · ${count}`;
-      return view ? `${t("action")} · ${count}` : t("action");
+      if (message === "inactive" && view?.needsSwap) return action;
+      return view ? action : t("action");
     }
 
     /** Color tone of that line: `success` | `warn` | `error` | `""`. */
@@ -271,6 +293,9 @@ window.__ModuleLoader__.load({
       const inFlight = useRef(false);
       const gearNode = useRef(null);
       const savedOverflow = useRef(null);
+      const confirmTimer = useRef(null);
+      const [confirming, setConfirming] = useState(false);
+      const [closing, setClosing] = useState(null);
 
       const stopPolling = useCallback(() => {
         if (timer.current !== null) {
@@ -331,6 +356,7 @@ window.__ModuleLoader__.load({
           alive.current = false;
           stopPolling();
           setBodyLocked(false);
+          if (confirmTimer.current !== null) clearTimeout(confirmTimer.current);
         };
       }, [load, stopPolling, setBodyLocked]);
 
@@ -350,6 +376,48 @@ window.__ModuleLoader__.load({
         setLogs({ pending: true });
         const payload = await getJson(`${LOGS_URL}?lines=${LOG_LINES}`);
         if (alive.current) setLogs(payload || { ok: false, entries: [] });
+      };
+
+      /** Drop the confirm step (and its five-second timer) without acting. */
+      const resetConfirm = () => {
+        if (confirmTimer.current !== null) {
+          clearTimeout(confirmTimer.current);
+          confirmTimer.current = null;
+        }
+        setConfirming(false);
+      };
+
+      /** First click arms the confirm for five seconds; the second one closes. */
+      const closeUnregulated = async () => {
+        if (!confirming) {
+          setConfirming(true);
+          if (confirmTimer.current !== null) clearTimeout(confirmTimer.current);
+          confirmTimer.current = setTimeout(() => {
+            confirmTimer.current = null;
+            if (alive.current) setConfirming(false);
+          }, 5000);
+          return;
+        }
+        resetConfirm();
+        setClosing({ pending: true });
+        try {
+          const response = await fetch(DEACTIVATE_URL, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "{}",
+          });
+          const result = (await response.json()) || {};
+          if (!alive.current) return;
+          setClosing(result.ok === false ? { ok: false, error: failureLine(result) || t("failed") } : { ok: true });
+        } catch {
+          if (alive.current) setClosing({ ok: false, error: t("failed") });
+          return;
+        }
+        // One fresh read feeds both the pill and the panel, so the capsule drops
+        // back to the action as soon as the host is closed.
+        const fresh = await load();
+        if (alive.current && fresh) setStatus(fresh);
+        else if (alive.current) await loadStatus();
       };
 
       const closePanel = () => {
@@ -408,6 +476,9 @@ window.__ModuleLoader__.load({
       const text = tagText(view, phase, outcome, t);
       const tone = toneFor(view, phase, outcome);
       const busy = phase !== "idle";
+      const ready = String(status?.message || view?.message || "") === "ready";
+      const locked = busy || ready;
+      const title = [t("hint"), text, ready ? t("readyHint") : ""].filter(Boolean).join("\n");
       const version = String(status?.engine?.version || view?.engine?.version || "");
       const promptBytes = Number(status?.prompt?.bytes || view?.prompt?.bytes || 0);
       const onPanelKeyDown = (event) => {
@@ -434,8 +505,8 @@ window.__ModuleLoader__.load({
             type: "button",
             className: "dsh-unregulated-main",
             "data-tone": tone,
-            disabled: busy,
-            title: text ? `${t("hint")}\n${text}` : t("hint"),
+            disabled: locked,
+            title,
             "aria-label": text ? `${t("action")}：${text}` : t("action"),
             onClick: start,
           },
@@ -491,7 +562,15 @@ window.__ModuleLoader__.load({
           row(t("totalLabel"), status ? String(status.total ?? 0) : t("unknown"), "total"),
           row(t("effectiveLabel"), status ? String(status.effective ?? 0) : t("unknown"), "effective"),
           row(t("engineLabel"), version || t("unknown"), "version"),
-          row(t("promptLabel"), promptBytes ? t("bytes", { n: promptBytes }) : t("unknown"), "prompt"),
+          row(
+            t("promptLabel"),
+            status?.prompt?.enabled === false
+              ? t("disabledState")
+              : promptBytes
+                ? t("bytes", { n: promptBytes })
+                : t("unknown"),
+            "prompt",
+          ),
         ),
         h(
           "div",
@@ -510,6 +589,34 @@ window.__ModuleLoader__.load({
                 { key: "release", className: "dsh-unregulated-link", href: update.url, target: "_blank", rel: "noreferrer" },
                 t("openRelease"),
               )
+            : null,
+        ),
+        h(
+          "div",
+          { key: "disable", className: "dsh-unregulated-section" },
+          h(
+            "div",
+            { className: "dsh-unregulated-section-head" },
+            h("span", { className: "dsh-unregulated-section-title" }, t("panelDisable")),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-unregulated-danger",
+                disabled: !ready || Boolean(closing?.pending),
+                onClick: closeUnregulated,
+              },
+              closing?.pending
+                ? t("disabling")
+                : !ready
+                  ? t("disabledState")
+                  : confirming
+                    ? t("confirmDisable")
+                    : t("disableAction"),
+            ),
+          ),
+          closing && !closing.pending
+            ? h("div", { key: "result" }, closing.ok ? t("disableDone") : String(closing.error || t("failed")))
             : null,
         ),
         h(

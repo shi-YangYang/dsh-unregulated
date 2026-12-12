@@ -38,6 +38,10 @@ function actions() {
       calls.push("restore");
       return { ok: true, marker: "restore" };
     },
+    deactivate: async () => {
+      calls.push("deactivate");
+      return { ok: true, marker: "deactivate" };
+    },
     readLogs: async (options) => {
       calls.push(["readLogs", options]);
       return { ok: true, marker: "logs" };
@@ -67,6 +71,7 @@ test("the five routes keep their paths and methods", () => {
     [ROUTES.state, "GET"],
     [ROUTES.activate, "POST"],
     [ROUTES.restore, "POST"],
+    [ROUTES.deactivate, "POST"],
     [ROUTES.logs, "GET"],
     [ROUTES.update, "GET"],
   ]);
@@ -98,6 +103,34 @@ test("the update route hands the configured feed to the checker", async () => {
   assert.deepEqual(JSON.parse(res.body), { ok: true, marker: "update" });
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.deepEqual(stub.calls, [["checkUpdate", { updateUrl: "https://example.test/latest.json", current: version }]]);
+});
+
+test("the deactivate route takes a JSON POST and refuses everything else", async () => {
+  const stub = actions();
+  const routes = routeHandlers({}, stub);
+
+  const ok = response();
+  await route(routes, ROUTES.deactivate).handler(request({ method: "POST", headers: JSON_HEADERS }), ok);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(JSON.parse(ok.body), { ok: true, marker: "deactivate" });
+  assert.deepEqual(stub.calls, ["deactivate"]);
+
+  const wrongMethod = response();
+  await route(routes, ROUTES.deactivate).handler(request({ method: "GET", headers: SAME_ORIGIN }), wrongMethod);
+  assert.equal(wrongMethod.status, 405);
+  assert.equal(wrongMethod.headers.allow, "POST");
+
+  const wrongType = response();
+  await route(routes, ROUTES.deactivate).handler(request({ method: "POST", headers: SAME_ORIGIN }), wrongType);
+  assert.equal(wrongType.status, 415);
+
+  const crossSite = response();
+  await route(routes, ROUTES.deactivate).handler(
+    request({ method: "POST", headers: { "content-type": "application/json", "sec-fetch-site": "cross-site", ...LOOPBACK } }),
+    crossSite,
+  );
+  assert.equal(crossSite.status, 403);
+  assert.deepEqual(stub.calls, ["deactivate"], "the refusals never reach the operation");
 });
 
 test("the read-only routes refuse a wrong method and a cross-site request", async () => {
@@ -263,17 +296,18 @@ test("installHttp registers the routes on the injected web server and disposes t
     },
   };
   const dispose = installHttp(ctx, { updateUrl: "" });
-  assert.equal(registered.length, 5);
-  assert.deepEqual(registered.map((entry) => entry.kind), ["exact", "exact", "exact", "exact", "exact"]);
+  assert.equal(registered.length, 6);
+  assert.deepEqual(registered.map((entry) => entry.kind), ["exact", "exact", "exact", "exact", "exact", "exact"]);
   assert.deepEqual(registered.map((entry) => entry.path), [
     ROUTES.state,
     ROUTES.activate,
     ROUTES.restore,
+    ROUTES.deactivate,
     ROUTES.logs,
     ROUTES.update,
   ]);
   dispose();
-  assert.equal(disposed.length, 5);
+  assert.equal(disposed.length, 6);
 });
 
 test("sameOrigin and isJson read the headers the bridge relies on", () => {
