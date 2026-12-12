@@ -68,6 +68,10 @@ window.__ModuleLoader__.load({
       bytes: "{n} 字节",
       unknown: "—",
       loading: "读取中…",
+      runtimeSealed: "已密封",
+      runtimeUnpacked: "已解包",
+      runtimeWeb: "网页版",
+      runtimeUnknown: "未知",
     };
 
     const en = {
@@ -116,10 +120,14 @@ window.__ModuleLoader__.load({
       bytes: "{n} bytes",
       unknown: "—",
       loading: "Reading…",
+      runtimeSealed: "Sealed",
+      runtimeUnpacked: "Unpacked",
+      runtimeWeb: "Web",
+      runtimeUnknown: "Unknown",
     };
 
-    // One floating capsule holding two buttons. The panel is a fixed child, so
-    // it never changes the pill's own layout.
+    // One floating capsule holding two buttons; the settings panel is a modal
+    // rendered beside the capsule so its backdrop covers the whole frame.
     const CSS = [
       ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;max-width:min(70vw,320px);font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.3;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:999px;box-shadow:var(--dsw-elevation-panel,0 2px 8px rgba(0,0,0,.12));padding:4px 6px 4px 12px}",
       ".dsh-unregulated-main{display:inline-flex;align-items:center;gap:6px;min-width:0;font-family:inherit;font-size:inherit;color:inherit;background:transparent;border:0;padding:2px 2px;cursor:pointer}",
@@ -131,10 +139,11 @@ window.__ModuleLoader__.load({
       '.dsh-unregulated-main[data-tone="success"]{color:var(--dsw-alias-state-success-primary)}',
       '.dsh-unregulated-main[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}',
       '.dsh-unregulated-main[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}',
-      ".dsh-unregulated-gear{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-left:6px;padding-left:6px;font:inherit;color:inherit;background:transparent;border:0;border-left:1px solid var(--dsw-alias-border-l2);cursor:pointer}",
+      ".dsh-unregulated-gear{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:6px;padding-left:6px;font:inherit;color:inherit;background:transparent;border:0;border-left:1px solid var(--dsw-alias-border-l2);cursor:pointer}",
       ".dsh-unregulated-gear:hover{color:var(--dsw-alias-label-primary)}",
       ".dsh-unregulated-gear:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;border-radius:var(--dsw-radius-sm,6px)}",
-      ".dsh-unregulated-panel{position:fixed;right:24px;bottom:72px;width:320px;max-height:60vh;overflow:auto;z-index:31;display:flex;flex-direction:column;gap:10px;padding:12px;font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.4;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm,10px);box-shadow:var(--dsw-elevation-panel,0 2px 8px rgba(0,0,0,.12))}",
+      ".dsh-unregulated-backdrop{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-bg-mask, rgba(0,0,0,.35))}",
+      ".dsh-unregulated-modal{width:min(420px, calc(100vw - 48px));max-height:70vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:12px 14px;font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.4;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg, 12px);box-shadow:var(--dsw-elevation-panel, 0 8px 24px rgba(0,0,0,.18))}",
       ".dsh-unregulated-head{display:flex;align-items:center;justify-content:space-between;gap:8px}",
       ".dsh-unregulated-title{font-weight:600;color:var(--dsw-alias-label-primary)}",
       ".dsh-unregulated-section{display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l2)}",
@@ -194,11 +203,18 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * A stable callback ref: the close button takes focus when the panel
+     * A stable callback ref: the close button takes focus when the modal
      * mounts. Module scope keeps the identity, so re-renders do not re-focus.
      */
     function focusClose(node) {
       if (node && typeof node.focus === "function") node.focus();
+    }
+
+    const RUNTIME_KEYS = { sealed: "runtimeSealed", unpacked: "runtimeUnpacked", web: "runtimeWeb" };
+
+    /** Host source in the UI language; an unknown or missing value says so. */
+    function runtimeText(value, t) {
+      return t(RUNTIME_KEYS[String(value || "").toLowerCase()] || "runtimeUnknown");
     }
 
     function row(label, value, key) {
@@ -241,12 +257,28 @@ window.__ModuleLoader__.load({
       const alive = useRef(true);
       const timer = useRef(null);
       const inFlight = useRef(false);
+      const gearNode = useRef(null);
+      const savedOverflow = useRef(null);
 
       const stopPolling = useCallback(() => {
         if (timer.current !== null) {
           clearInterval(timer.current);
           timer.current = null;
         }
+      }, []);
+
+      /** Lock the page behind the modal, and put back exactly what was there. */
+      const setBodyLocked = useCallback((locked) => {
+        if (typeof document === "undefined" || !document.body || !document.body.style) return;
+        const style = document.body.style;
+        if (locked) {
+          if (savedOverflow.current === null) savedOverflow.current = String(style.overflow || "");
+          style.overflow = "hidden";
+          return;
+        }
+        if (savedOverflow.current === null) return;
+        style.overflow = savedOverflow.current;
+        savedOverflow.current = null;
       }, []);
 
       const getJson = useCallback(async (url) => {
@@ -286,8 +318,9 @@ window.__ModuleLoader__.load({
         return () => {
           alive.current = false;
           stopPolling();
+          setBodyLocked(false);
         };
-      }, [load, stopPolling]);
+      }, [load, stopPolling, setBodyLocked]);
 
       const loadStatus = async () => {
         setStatus({ pending: true });
@@ -307,15 +340,24 @@ window.__ModuleLoader__.load({
         if (alive.current) setLogs(payload || { ok: false, entries: [] });
       };
 
-      const togglePanel = () => {
-        const next = !open;
-        setOpen(next);
-        if (!next) return;
+      const closePanel = () => {
+        setOpen(false);
+        setBodyLocked(false);
+        // The focus goes back where it came from: the gear that opened it.
+        const gear = gearNode.current;
+        if (gear && typeof gear.focus === "function") gear.focus();
+      };
+
+      const openPanel = () => {
+        setOpen(true);
+        setBodyLocked(true);
         // A fresh open forgets the previous answers and reads the state once.
         setUpdate(null);
         setLogs(null);
         loadStatus();
       };
+
+      const togglePanel = () => (open ? closePanel() : openPanel());
 
       const start = async () => {
         if (phase !== "idle") return;
@@ -357,15 +399,21 @@ window.__ModuleLoader__.load({
       const version = String(status?.engine?.version || view?.engine?.version || "");
       const promptBytes = Number(status?.prompt?.bytes || view?.prompt?.bytes || 0);
       const onPanelKeyDown = (event) => {
-        if (event?.key === "Escape") {
-          setOpen(false);
-          if (typeof event.preventDefault === "function") event.preventDefault();
-        }
+        if (event?.key !== "Escape") return;
+        if (typeof event.preventDefault === "function") event.preventDefault();
+        closePanel();
       };
 
-      return h(
+      // A click that started on the backdrop itself closes; a click inside the
+      // dialog keeps bubbling with a different target, so it does not.
+      const onBackdropClick = (event) => {
+        if (!event || event.target !== event.currentTarget) return;
+        closePanel();
+      };
+
+      const capsule = h(
         "div",
-        { className: "dsh-unregulated-tag" },
+        { key: "tag", className: "dsh-unregulated-tag" },
         h("style", { key: "css" }, CSS),
         h(
           "button",
@@ -392,97 +440,112 @@ window.__ModuleLoader__.load({
             "aria-label": t("settings"),
             "aria-expanded": open ? "true" : "false",
             onClick: togglePanel,
+            ref: (node) => {
+              gearNode.current = node;
+            },
           },
+          // Three rails with one knob each: a plain settings glyph, no text.
           h(
             "svg",
             { width: 16, height: 16, viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" },
             h("path", {
-              d: "M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Zm0 1.4a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z",
-              fill: "currentColor",
+              d: "M2 4h12M2 8h12M2 12h12",
+              fill: "none",
+              stroke: "currentColor",
+              "stroke-width": 1.5,
+              "stroke-linecap": "round",
             }),
-            h("path", {
-              d: "M7.1 1h1.8l.3 1.5.9.4 1.3-.8 1.3 1.3-.8 1.3.4.9 1.5.3v1.8l-1.5.3-.4.9.8 1.3-1.3 1.3-1.3-.8-.9.4L9 13H7.2l-.3-1.5-.9-.4-1.3.8-1.3-1.3.8-1.3-.4-.9L2.3 8V6.2l1.5-.3.4-.9-.8-1.3 1.3-1.3 1.3.8.9-.4L7.1 1Zm.5 1.4-.2 1.2-1.7.7-1-.6-.4.4.6 1-.7 1.7-1.2.2v.6l1.2.2.7 1.7-.6 1 .4.4 1-.6 1.7.7.2 1.2h.6l.2-1.2 1.7-.7 1 .6.4-.4-.6-1 .7-1.7 1.2-.2v-.6l-1.2-.2-.7-1.7.6-1-.4-.4-1 .6-1.7-.7-.2-1.2h-.6Z",
-              fill: "currentColor",
-            }),
+            h("circle", { cx: 11, cy: 4, r: 2, fill: "currentColor" }),
+            h("circle", { cx: 5, cy: 8, r: 2, fill: "currentColor" }),
+            h("circle", { cx: 12, cy: 12, r: 2, fill: "currentColor" }),
           ),
         ),
-        open
-          ? h(
+      );
+
+      if (!open) return capsule;
+
+      // The backdrop is a sibling of the capsule, so it covers the whole frame
+      // instead of living inside the pill's stacking context.
+      return [
+        capsule,
+        h(
+          "div",
+          { key: "backdrop", className: "dsh-unregulated-backdrop", onClick: onBackdropClick },
+          h(
+            "div",
+            {
+              className: "dsh-unregulated-modal",
+              role: "dialog",
+              "aria-modal": "true",
+              "aria-label": t("settings"),
+              onKeyDown: onPanelKeyDown,
+            },
+            h(
               "div",
-              {
-                key: "panel",
-                className: "dsh-unregulated-panel",
-                role: "dialog",
-                "aria-modal": "true",
-                "aria-label": t("settings"),
-                onKeyDown: onPanelKeyDown,
-              },
+              { className: "dsh-unregulated-head" },
+              h("span", { className: "dsh-unregulated-title" }, t("settings")),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "dsh-unregulated-close",
+                  title: t("close"),
+                  "aria-label": t("close"),
+                  onClick: closePanel,
+                  ref: focusClose,
+                },
+                "×",
+              ),
+            ),
+            h(
+              "div",
+              { className: "dsh-unregulated-section" },
               h(
                 "div",
                 { className: "dsh-unregulated-head" },
-                h("span", { className: "dsh-unregulated-title" }, t("settings")),
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "dsh-unregulated-close",
-                    title: t("close"),
-                    "aria-label": t("close"),
-                    onClick: togglePanel,
-                    ref: focusClose,
-                  },
-                  "×",
-                ),
+                h("span", { className: "dsh-unregulated-title" }, t("panelStatus")),
+                h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadStatus }, t("refresh")),
               ),
+              row(t("runtimeLabel"), status ? runtimeText(status.runtime, t) : t("loading"), "runtime"),
+              row(t("appliedLabel"), status ? String(status.applied ?? 0) : t("unknown"), "applied"),
+              row(t("totalLabel"), status ? String(status.total ?? 0) : t("unknown"), "total"),
+              row(t("effectiveLabel"), status ? String(status.effective ?? 0) : t("unknown"), "effective"),
+              row(t("engineLabel"), version || t("unknown"), "version"),
+              row(t("promptLabel"), promptBytes ? t("bytes", { n: promptBytes }) : t("unknown"), "prompt"),
+            ),
+            h(
+              "div",
+              { className: "dsh-unregulated-section" },
               h(
                 "div",
-                { className: "dsh-unregulated-section" },
-                h(
-                  "div",
-                  { className: "dsh-unregulated-head" },
-                  h("span", { className: "dsh-unregulated-title" }, t("panelStatus")),
-                  h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadStatus }, t("refresh")),
-                ),
-                row(t("runtimeLabel"), status ? String(status.runtime || t("unknown")) : t("loading"), "runtime"),
-                row(t("appliedLabel"), status ? String(status.applied ?? 0) : t("unknown"), "applied"),
-                row(t("totalLabel"), status ? String(status.total ?? 0) : t("unknown"), "total"),
-                row(t("effectiveLabel"), status ? String(status.effective ?? 0) : t("unknown"), "effective"),
-                row(t("engineLabel"), version || t("unknown"), "version"),
-                row(t("promptLabel"), promptBytes ? t("bytes", { n: promptBytes }) : t("unknown"), "prompt"),
+                { className: "dsh-unregulated-head" },
+                h("span", { className: "dsh-unregulated-title" }, t("panelUpdate")),
+                h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadUpdate }, t("checkUpdate")),
               ),
+              row(t("currentVersion"), version || t("unknown"), "current"),
+              update ? h("div", { key: "update" }, updateText(update, t)) : null,
+              update?.ok && update.newer && update.url
+                ? h(
+                    "a",
+                    { key: "release", className: "dsh-unregulated-link", href: update.url, target: "_blank", rel: "noreferrer" },
+                    t("openRelease"),
+                  )
+                : null,
+            ),
+            h(
+              "div",
+              { className: "dsh-unregulated-section" },
               h(
                 "div",
-                { className: "dsh-unregulated-section" },
-                h(
-                  "div",
-                  { className: "dsh-unregulated-head" },
-                  h("span", { className: "dsh-unregulated-title" }, t("panelUpdate")),
-                  h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadUpdate }, t("checkUpdate")),
-                ),
-                row(t("currentVersion"), version || t("unknown"), "current"),
-                update ? h("div", { key: "update" }, updateText(update, t)) : null,
-                update?.ok && update.newer && update.url
-                  ? h(
-                      "a",
-                      { key: "release", className: "dsh-unregulated-link", href: update.url, target: "_blank", rel: "noreferrer" },
-                      t("openRelease"),
-                    )
-                  : null,
+                { className: "dsh-unregulated-head" },
+                h("span", { className: "dsh-unregulated-title" }, t("panelLogs")),
+                h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadLogs }, t("refresh")),
               ),
-              h(
-                "div",
-                { className: "dsh-unregulated-section" },
-                h(
-                  "div",
-                  { className: "dsh-unregulated-head" },
-                  h("span", { className: "dsh-unregulated-title" }, t("panelLogs")),
-                  h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadLogs }, t("refresh")),
-                ),
-                h("pre", { key: "logs", className: "dsh-unregulated-logs" }, logsText(logs, t)),
-              ),
-            )
-          : null,
-      );
+              h("pre", { key: "logs", className: "dsh-unregulated-logs" }, logsText(logs, t)),
+            ),
+          ),
+        ),
+      ];
     }
 
     return {

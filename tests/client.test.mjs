@@ -28,8 +28,9 @@ function loadClient(stubs = {}) {
       },
     },
   };
-  new Function("window", "fetch", "setInterval", "clearInterval", SOURCE)(
+  new Function("window", "document", "fetch", "setInterval", "clearInterval", SOURCE)(
     windowStub,
+    stubs.document,
     stubs.fetch || (async () => ({ ok: false, json: async () => ({}) })),
     stubs.setInterval || (() => 0),
     stubs.clearInterval || noop,
@@ -52,6 +53,7 @@ function loadPlugin() {
 
 const rawTextOf = (node) => {
   if (node === null || node === undefined || node === false) return "";
+  if (Array.isArray(node)) return node.map(rawTextOf).join("");
   if (typeof node === "string" || typeof node === "number") return String(node);
   return (node.children || []).map(rawTextOf).join("");
 };
@@ -59,6 +61,7 @@ const rawTextOf = (node) => {
 /** Visible text: a `<style>` child is CSS, not a label, so it is skipped. */
 const textOf = (node) => {
   if (node === null || node === undefined || node === false) return "";
+  if (Array.isArray(node)) return node.map(textOf).join("");
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (node.type === "style") return "";
   return (node.children || []).map(textOf).join("");
@@ -75,6 +78,10 @@ function findByClass(node, className) {
 }
 
 function findAll(node, predicate, found = []) {
+  if (Array.isArray(node)) {
+    for (const child of node) findAll(child, predicate, found);
+    return found;
+  }
   if (!node || typeof node !== "object") return found;
   if (predicate(node)) found.push(node);
   for (const child of node.children || []) findAll(child, predicate, found);
@@ -95,6 +102,8 @@ const settle = async (rounds = 3) => {
  */
 function setup(options = {}) {
   const effects = [];
+  // React runs effect cleanups on unmount; the stand-in keeps them for the test.
+  const cleanups = [];
   const slots = [];
   let cursor = 0;
   let component = null;
@@ -173,13 +182,17 @@ function setup(options = {}) {
     const tree = component({ t });
     if (!mounted) {
       mounted = true;
-      for (const effect of effects) if (effect) effect();
+      for (const effect of effects) if (effect) cleanups.push(effect());
     }
     return tree;
   };
 
   const byClass = (tree, className) =>
     findAll(tree, (node) => node.props?.className === className)[0] || null;
+
+  const unmount = () => {
+    for (const cleanup of cleanups.splice(0)) if (typeof cleanup === "function") cleanup();
+  };
 
   return {
     plugin,
@@ -192,9 +205,11 @@ function setup(options = {}) {
     // The run button comes first; the settings gear follows it.
     button: (tree) => byClass(tree, "dsh-unregulated-main"),
     gear: (tree) => byClass(tree, "dsh-unregulated-gear"),
-    panel: (tree) => byClass(tree, "dsh-unregulated-panel"),
+    panel: (tree) => byClass(tree, "dsh-unregulated-modal"),
+    backdrop: (tree) => byClass(tree, "dsh-unregulated-backdrop"),
     tone: (tree) => byClass(tree, "dsh-unregulated-main")?.props["data-tone"],
     css: (tree) => rawTextOf(findByType(tree, "style")),
+    unmount,
   };
 }
 
@@ -650,11 +665,15 @@ test("the capsule is a fixed pill in the bottom-right corner, colored by tokens"
   assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, "no hard-coded colors");
 });
 
-test("the settings panel is a fixed read-only dialog above the pill", () => {
+test("the settings panel is a centred modal behind a backdrop", () => {
   const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
   const css = harness.css(harness.render());
-  assert.match(css, /\.dsh-unregulated-panel\{position:fixed;right:24px;bottom:72px;width:320px;max-height:60vh;overflow:auto/);
+  assert.match(css, /\.dsh-unregulated-backdrop\{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var\(--dsw-alias-bg-mask, rgba\(0,0,0,\.35\)\)\}/);
+  assert.match(css, /\.dsh-unregulated-modal\{width:min\(420px, calc\(100vw - 48px\)\);max-height:70vh;overflow:auto/);
+  assert.match(css, /border-radius:var\(--dsw-radius-lg, 12px\)/);
+  assert.match(css, /box-shadow:var\(--dsw-elevation-panel, 0 8px 24px rgba\(0,0,0,\.18\)\)/);
   assert.match(css, /\.dsh-unregulated-logs\{[^}]*max-height:200px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace/);
+  assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, "no hard-coded colors in the modal either");
 });
 
 test("a click on the pill is disabled while running or restarting", async () => {
@@ -678,7 +697,7 @@ test("the gear opens a panel with status, update and logs sections", async () =>
         return {
           ok: true,
           json: async () => ({
-            message: "ready", applied: 60, total: 60, effective: 60, runtime: "desktop",
+            message: "ready", applied: 60, total: 60, effective: 60, runtime: "unpacked",
             engine: { ok: true, version: "1.1.0", patches: 82 },
             prompt: { ok: true, bytes: 24903 },
           }),
@@ -700,7 +719,7 @@ test("the gear opens a panel with status, update and logs sections", async () =>
   assert.equal(harness.gear(harness.render()).props["aria-expanded"], "true");
   const text = textOf(panel);
   for (const section of ["状态", "更新", "日志"]) assert.match(text, new RegExp(section));
-  for (const value of ["desktop", "60", "1.1.0", "24903 字节"]) assert.match(text, new RegExp(value));
+  for (const value of ["已解包", "60", "1.1.0", "24903 字节"]) assert.match(text, new RegExp(value));
   assert.match(text, /点「刷新」读取日志/, "the logs section waits for its own fetch");
 });
 
@@ -837,6 +856,123 @@ test("the panel is read-only: it offers no write action besides the run button",
   const labels = findAll(harness.panel(harness.render()), (node) => node.props?.className === "dsh-unregulated-action")
     .map((node) => textOf(node));
   assert.deepEqual(labels, ["刷新", "检查更新", "刷新"]);
+});
+
+test("a click on the backdrop closes the modal, a click inside does not", async () => {
+  const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
+  harness.render();
+  await settle();
+  await harness.gear(harness.render()).props.onClick();
+  await settle();
+  const backdrop = harness.backdrop(harness.render());
+  const modal = harness.panel(harness.render());
+  assert.ok(backdrop, "the modal renders a backdrop");
+  assert.ok(modal, "and the dialog inside it");
+
+  // A click that started inside the dialog bubbles with a different target.
+  await backdrop.props.onClick({ target: modal, currentTarget: backdrop });
+  await settle();
+  assert.ok(harness.panel(harness.render()), "an inner click keeps it open");
+
+  await backdrop.props.onClick({ target: backdrop, currentTarget: backdrop });
+  await settle();
+  assert.equal(harness.panel(harness.render()), null, "the backdrop itself closes it");
+});
+
+test("closing gives the focus back to the gear", async () => {
+  const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
+  harness.render();
+  await settle();
+  const gear = harness.gear(harness.render());
+  let focused = 0;
+  gear.props.ref({ focus() { focused += 1; } });
+  await gear.props.onClick();
+  await settle();
+  assert.equal(focused, 0, "opening moves the focus into the dialog");
+
+  harness.panel(harness.render()).props.onKeyDown({ key: "Escape", preventDefault() {} });
+  await settle();
+  assert.equal(focused, 1, "Escape returns the focus to the gear");
+
+  await harness.gear(harness.render()).props.onClick();
+  await settle();
+  const close = findAll(harness.panel(harness.render()), (node) => node.props?.className === "dsh-unregulated-close")[0];
+  await close.props.onClick();
+  await settle();
+  assert.equal(focused, 2, "the × does too");
+});
+
+test("the gear draws a sliders icon and keeps a 22px hit area", () => {
+  const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
+  const gear = harness.gear(harness.render());
+  const svg = findByType(gear, "svg");
+  assert.equal(svg.props.viewBox, "0 0 16 16");
+  assert.equal(svg.props.width, 16);
+  assert.equal(svg.props.height, 16);
+  const path = findAll(gear, (node) => node.type === "path")[0];
+  assert.equal(path.props.d, "M2 4h12M2 8h12M2 12h12", "three rails");
+  assert.equal(path.props.stroke, "currentColor");
+  const knobs = findAll(gear, (node) => node.type === "circle");
+  assert.equal(knobs.length, 3, "one knob per rail");
+  assert.equal(knobs.every((node) => node.props.fill === "currentColor"), true);
+  assert.equal(textOf(gear), "", "the icon carries no text");
+  assert.match(harness.css(harness.render()), /\.dsh-unregulated-gear\{[^}]*width:22px;height:22px/);
+});
+
+test("the host source is shown in words, not as a raw token", async () => {
+  const cases = [
+    ["sealed", "已密封"],
+    ["unpacked", "已解包"],
+    ["web", "网页版"],
+    [undefined, "未知"],
+  ];
+  for (const [runtime, expected] of cases) {
+    const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0, runtime });
+    harness.render();
+    await settle();
+    await harness.gear(harness.render()).props.onClick();
+    await settle();
+    const rows = findAll(harness.panel(harness.render()), (node) => node.props?.className === "dsh-unregulated-row");
+    const runtimeRow = rows.find((node) => textOf(node).startsWith("宿主"));
+    assert.ok(runtimeRow, "the panel has a host row");
+    assert.equal(textOf(runtimeRow.children[1]), expected, `runtime ${String(runtime)}`);
+  }
+});
+
+test("the page behind the modal cannot scroll, and is released afterwards", async () => {
+  const doc = { body: { style: { overflow: "auto" } } };
+  const harness = setup({
+    document: doc,
+    fetch: async (url) => (url === STATE_URL
+      ? { ok: true, json: async () => ({ message: "inactive", applied: 0, total: 60, effective: 0 }) }
+      : { ok: false, json: async () => ({}) }),
+  });
+  harness.render();
+  await settle();
+  assert.equal(doc.body.style.overflow, "auto", "untouched while closed");
+
+  await harness.gear(harness.render()).props.onClick();
+  await settle();
+  assert.equal(doc.body.style.overflow, "hidden", "locked while open");
+
+  harness.panel(harness.render()).props.onKeyDown({ key: "Escape", preventDefault() {} });
+  await settle();
+  assert.equal(doc.body.style.overflow, "auto", "the previous value is restored");
+
+  await harness.gear(harness.render()).props.onClick();
+  await settle();
+  assert.equal(doc.body.style.overflow, "hidden");
+  harness.unmount();
+  assert.equal(doc.body.style.overflow, "auto", "unmounting releases the lock");
+});
+
+test("a missing document does not break the panel", async () => {
+  const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
+  harness.render();
+  await settle();
+  assert.doesNotThrow(() => harness.gear(harness.render()).props.onClick());
+  await settle();
+  assert.ok(harness.panel(harness.render()), "the modal still opens without a document");
 });
 
 test("the poll never stacks a second state request", async () => {
