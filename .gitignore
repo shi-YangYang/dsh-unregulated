@@ -3,3 +3,9 @@ node_modules/
 *.log
 *.tgz
 coverage/
+
+# Agent 治理文档（本地开发用，不进版本库）
+.ai/
+constitution/
+specs/
+AGENTS.md
