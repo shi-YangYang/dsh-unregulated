@@ -673,7 +673,9 @@ test("the capsule is a fixed pill in the bottom-right corner, colored by tokens"
   assert.match(css, /\.dsh-unregulated-main\[data-tone="warn"\]\{color:var\(--dsw-alias-state-warn-primary\)\}/);
   assert.match(css, /\.dsh-unregulated-main\[data-tone="error"\]\{color:var\(--dsw-alias-state-error-primary\)\}/);
   // The two buttons are separated by a hairline, not by a colour block.
-  assert.match(css, /\.dsh-unregulated-gear\{[^}]*width:34px;height:34px/);
+  assert.match(css, /\.dsh-unregulated-gear\{[^}]*align-self:stretch/, "the gear fills the pill height so hover has no gaps");
+  assert.match(css, /\.dsh-unregulated-gear\{[^}]*width:34px/);
+  assert.doesNotMatch(css, /\.dsh-unregulated-gear\{[^}]*height:34px/, "a fixed height left 1px of pill above and below the hover fill");
   assert.match(css, /\.dsh-unregulated-gear\{[^}]*border-left:0\.5px solid var\(--dsw-alias-border-l2\)/);
   assert.match(css, /\.dsh-unregulated-gear\{[^}]*color:var\(--dsw-alias-label-secondary\)/);
   assert.match(css, /\.dsh-unregulated-gear:hover\{background:var\(--dsw-alias-interactive-bg-hover\);color:var\(--dsw-alias-label-primary\)\}/);
@@ -949,7 +951,7 @@ test("the gear draws a sliders icon in a 34px hit area", () => {
   assert.equal(knobs.length, 3, "one knob per rail");
   assert.equal(knobs.every((node) => node.props.fill === "currentColor"), true);
   assert.equal(textOf(gear), "", "the icon carries no text");
-  assert.match(harness.css(harness.render()), /\.dsh-unregulated-gear\{[^}]*width:34px;height:34px/);
+  assert.match(harness.css(harness.render()), /\.dsh-unregulated-gear\{[^}]*align-self:stretch[^}]*width:34px/);
 });
 
 test("the host source is shown in words, not as a raw token", async () => {

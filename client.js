@@ -141,7 +141,7 @@ window.__ModuleLoader__.load({
       '.dsh-unregulated-main[data-tone="success"]{color:var(--dsw-alias-state-success-primary)}',
       '.dsh-unregulated-main[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}',
       '.dsh-unregulated-main[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}',
-      ".dsh-unregulated-gear{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;color:var(--dsw-alias-label-secondary);background:transparent;border:0;border-left:0.5px solid var(--dsw-alias-border-l2);cursor:pointer}",
+      ".dsh-unregulated-gear{display:inline-flex;align-items:center;justify-content:center;align-self:stretch;width:34px;padding:0;color:var(--dsw-alias-label-secondary);background:transparent;border:0;border-left:0.5px solid var(--dsw-alias-border-l2);cursor:pointer}",
       ".dsh-unregulated-gear:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}",
       ".dsh-unregulated-gear:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px;border-radius:var(--dsw-radius-md)}",
       // Modal: the mask token only, the panel radius and the prominent shadow.
