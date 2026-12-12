@@ -92,6 +92,7 @@ test("loadEngine loads the bundled engine with its patch table and version", asy
   assert.equal(loaded.version, manifest.version);
   assert.equal(loaded.core.ALL_PATCHES.length, 82);
   assert.equal(loaded.identity.GLOBAL_PROMPT_ORDER, -100000);
+  assert.equal(typeof loaded.core.relaunchDesktop, "function", "the relaunch entry point is exported");
   assert.equal(typeof loaded.identity.peelChatmlEnvelope, "function");
   assert.equal(typeof loaded.identity.escapeDshInterpolation, "function");
 });

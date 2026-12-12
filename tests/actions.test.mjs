@@ -28,6 +28,10 @@ function engineStub(overrides = {}) {
       calls.push("restartSealedDesktopIfNeeded");
       return { needed: true };
     },
+    relaunchDesktop: () => {
+      calls.push("relaunchDesktop");
+      return { relaunched: true, exe: "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" };
+    },
     gatherState: async () => ({
       ai_base: HOST,
       runtime: { source: "unpacked" },
@@ -148,12 +152,24 @@ test("a sealed archive queues the swap and reports seven ok steps", async () => 
   assert.ok(globalThis.__dshUnregulatedPrompt().length > 1000);
 });
 
-test("an already swapped archive asks for a manual restart", async () => {
+test("an already swapped archive relaunches instead of doing nothing", async () => {
   const stub = engineStub();
   const result = await activate({ engine: stub.module });
   assert.equal(result.ok, true);
+  assert.equal(result.restart.mode, "queued");
+  assert.equal(result.restart.detail, "归档已换走：正在重启桌面宿主");
+  assert.equal(stub.calls.includes("relaunchDesktop"), true, "a restart is the only step left");
+  assert.equal(stub.calls.includes("restartSealedDesktopIfNeeded"), false, "there is no archive to swap");
+});
+
+test("a relaunch that cannot find the host falls back to a manual restart", async () => {
+  const stub = engineStub({
+    core: { relaunchDesktop: () => ({ relaunched: false, error: "未找到桌面宿主，无法重启" }) },
+  });
+  const result = await activate({ engine: stub.module });
+  assert.equal(result.ok, true);
   assert.equal(result.restart.mode, "manual");
-  assert.equal(stub.calls.includes("restartSealedDesktopIfNeeded"), false);
+  assert.equal(result.restart.detail, "归档已换走：重启 DSH 后生效");
 });
 
 test("a swap done in-process reports 已换包, a fallback reports 排队换包", async () => {
@@ -244,12 +260,13 @@ test("readState maps engine tallies onto the button fields", async () => {
   assert.equal(state.pending, 60);
   assert.equal(state.total, 66);
   assert.equal(state.effective, 0);
-  assert.equal(state.pendingRestart, true);
-  assert.equal(state.message, "pending-restart");
+  assert.equal(state.pendingRestart, false, "a restart alone would not help: the archive is still on disk");
+  assert.equal(state.needsSwap, true);
+  assert.equal(state.message, "inactive");
   assert.equal(state.progress, null);
   assert.deepEqual(state.engine, { ok: true, version: "1.1.73", patches: 2, missing: [] });
   assert.equal(state.prompt.ok, true);
-  assert.match(stateText(state), /待重启/);
+  assert.match(stateText(state), /未生效/);
   assert.match(stateText(state), /已生效 0\/66/);
   assert.match(stateText(state), /待打 60/);
 });
@@ -276,7 +293,7 @@ test("an archive renamed in-process still reports a pending restart", async () =
   assert.equal(state.message, "pending-restart");
 });
 
-test("an unknown loading source that still sees the archive is a pending restart", async () => {
+test("an unknown loading source that still sees the archive needs a swap", async () => {
   const stub = engineStub({
     core: {
       desktopAsarStillSealed: () => true,
@@ -292,8 +309,9 @@ test("an unknown loading source that still sees the archive is a pending restart
   });
   const state = await readState({ engine: stub.module });
   assert.equal(state.runtime, "unknown");
-  assert.equal(state.pendingRestart, true);
-  assert.equal(state.message, "pending-restart");
+  assert.equal(state.pendingRestart, false);
+  assert.equal(state.needsSwap, true);
+  assert.equal(state.message, "inactive");
 });
 
 test("an unknown loading source with the archive already gone is ready", async () => {
@@ -314,6 +332,64 @@ test("an unknown loading source with the archive already gone is ready", async (
   assert.equal(state.pendingRestart, false);
   assert.equal(state.message, "ready");
   assert.equal(state.effective, state.applied, "after the reload the effective count equals the applied one");
+});
+
+test("a pending restart and a pending swap never overlap", async () => {
+  // source, archive on disk, applied, pendingRestart, needsSwap, message
+  const cases = [
+    ["sealed", false, 60, true, false, "pending-restart"],
+    ["sealed", true, 60, false, true, "inactive"],
+    ["unknown", false, 60, false, false, "ready"],
+    ["unknown", true, 60, false, true, "inactive"],
+    ["unpacked", false, 60, false, false, "ready"],
+    ["sealed", false, 0, false, false, "inactive"],
+  ];
+  for (const [source, asarPresent, applied, pendingRestart, needsSwap, message] of cases) {
+    const stub = engineStub({
+      core: {
+        desktopAsarStillSealed: () => asarPresent,
+        gatherState: async () => ({
+          ai_base: HOST,
+          runtime: { source },
+          patches_applied: applied,
+          patches_pending: 0,
+          patches_total: 60,
+          effective: { effective: 0 },
+        }),
+      },
+    });
+    const state = await readState({ engine: stub.module });
+    const label = `${source} + archive ${asarPresent ? "on disk" : "gone"} + applied ${applied}`;
+    assert.equal(state.pendingRestart, pendingRestart, `pendingRestart for ${label}`);
+    assert.equal(state.needsSwap, needsSwap, `needsSwap for ${label}`);
+    assert.equal(state.message, message, `message for ${label}`);
+    assert.equal(state.pendingRestart && state.needsSwap, false, `mutually exclusive for ${label}`);
+  }
+});
+
+test("a click in the pending-restart state relaunches the desktop app", async () => {
+  const stub = engineStub({
+    core: {
+      desktopAsarStillSealed: () => false,
+      runtimeInfo: () => ({ source: "sealed" }),
+      gatherState: async () => ({
+        ai_base: HOST,
+        runtime: { source: "sealed" },
+        patches_applied: 60,
+        patches_pending: 0,
+        patches_total: 60,
+        effective: { effective: 0 },
+      }),
+    },
+  });
+  const result = await activate({ engine: stub.module });
+  assert.equal(result.ok, true);
+  const swapStep = result.steps.find((step) => step.id === "swap");
+  assert.match(swapStep.detail, /归档已换走：正在重启桌面宿主/);
+  assert.equal(result.restart.mode, "queued");
+  assert.equal(stub.calls.includes("relaunchDesktop"), true);
+  assert.equal(stub.calls.includes("restartSealedDesktopIfNeeded"), false);
+  assert.equal(result.state.pendingRestart, true, "still pending until the app reloads");
 });
 
 test("the denominator leaves out the patches the engine skips", async () => {

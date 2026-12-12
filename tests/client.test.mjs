@@ -424,6 +424,49 @@ test("the tone follows the state", async () => {
   assert.notEqual(unavailable.harness.text(unavailable.harness.render()), "一键破甲 · 0/0");
 });
 
+test("a pending swap keeps the action name, a pending restart names the wait", async () => {
+  const swap = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0, needsSwap: true });
+  swap.harness.render();
+  await settle();
+  assert.equal(swap.harness.text(swap.harness.render()), "一键破甲 · 0/60", "the click is what swaps the archive");
+  assert.equal(swap.harness.button(swap.harness.render()).props.disabled, false);
+
+  const restart = viewHarness({ message: "pending-restart", applied: 60, total: 60, effective: 0, pendingRestart: true, needsSwap: false });
+  restart.harness.render();
+  await settle();
+  assert.equal(restart.harness.text(restart.harness.render()), "待重启 · 60/60", "the archive is gone, only the restart is left");
+});
+
+test("pending-restart wins if a Host reports both flags", async () => {
+  const { harness } = viewHarness({ message: "pending-restart", applied: 60, total: 60, effective: 0, pendingRestart: true, needsSwap: true });
+  harness.render();
+  await settle();
+  assert.equal(harness.text(harness.render()), "待重启 · 60/60");
+  assert.equal(harness.tone(harness.render()), "warn");
+});
+
+test("clicking a pending-restart pill starts the run and lands in restarting", async () => {
+  const calls = [];
+  const harness = setup({
+    fetch: async (url) => {
+      calls.push(url);
+      if (url === STATE_URL) {
+        return { ok: true, json: async () => ({ message: "pending-restart", applied: 60, total: 60, effective: 0, pendingRestart: true, needsSwap: false }) };
+      }
+      return { ok: true, json: async () => ({ ok: true, partial: false, failed: 0, steps: [], restart: { mode: "queued" } }) };
+    },
+  });
+  harness.render();
+  await settle();
+  assert.equal(harness.text(harness.render()), "待重启 · 60/60");
+  await harness.button(harness.render()).props.onClick();
+  const tree = harness.render();
+  assert.equal(calls.includes(ACTIVATE_URL), true, "the pill still posts to /activate");
+  assert.equal(harness.text(tree), "重启中");
+  assert.equal(harness.tone(tree), "warn");
+  assert.equal(harness.button(tree).props.disabled, true);
+});
+
 test("a rejected second run reads as busy, not as a failure", async () => {
   const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 }, { ok: false, busy: true, steps: [] });
   harness.render();

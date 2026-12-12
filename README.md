@@ -47,12 +47,14 @@ node scripts/selftest.mjs  # manifest, patch, locale, artwork checks
 Click the `一键破甲` pill floating in the bottom-right corner; its own text reports the state as the run goes:
 
 ```text
-未生效 0/n  →  破甲中…  →  重启中…（desktop restarts itself）  →  已生效 n/n
+一键破甲 · 0/n  →  破甲中 · <step>  →  重启中  →  已生效 · n/n
 ```
 
-The denominator counts only the patches this Host can carry (applied plus still pending), so the skipped ones never keep the button off `已生效 n/n` after the restart.
+`待重启 · n/n` is the other wait: the archive is already moved away, so a click just relaunches the desktop app. While `app.asar` is still on disk the pill stays on `一键破甲 · n/n`, because that click has to swap the archive first — a plain restart would change nothing.
 
-The click unpacks the Host if the archive is still sealed, applies every patch, writes the command shims, injects this bundle's prompt, then swaps `app.asar` and restarts the desktop app. That restart ends the current session, and the line shows `重启中…`. When the archive is already unpacked, or the Host runs as `dsh web`, nothing is swapped and the line shows `完成，重启 DSH 后生效` instead.
+The denominator counts only the patches this Host can carry (applied plus still pending), so the skipped ones never keep the button off `已生效 · n/n` after the restart.
+
+The click unpacks the Host if the archive is still sealed, applies every patch, writes the command shims, injects this bundle's prompt, then swaps `app.asar` and restarts the desktop app. That restart ends the current session, and the line shows `重启中…`. When the archive is already gone, nothing is swapped and the click only relaunches the desktop app (`重启中`); on `dsh web` it shows `完成，重启 DSH 后生效` instead.
 
 The agent reaches the same implementation through three tools: `unregulated_activate` runs the whole flow, `unregulated_status` reads the current state, and `unregulated_restore` reverts every patch and shim.
 

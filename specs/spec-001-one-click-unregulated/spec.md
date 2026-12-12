@@ -33,7 +33,7 @@ DSH 宿主层把模型行为拆成三层：提示词层（system prompt 组装�
 
 ## 目标行为
 
-- 输入区右侧一个按钮：`一键破甲`。按钮自带宽窄状态：`未生效 n/m`、`待重启`、`已生效`、`引擎缺失`。
+- 视口右下角一个悬浮胶囊：`一键破甲`。胶囊自带状态：`一键破甲 · n/m`（未生效，点击执行换包）、`待重启 · n/m`（归档已换走，重启即生效）、`已生效 · n/m`、`引擎不可用`。
 - 点击后按钮进入执行态，按步骤推进并在按钮旁给出单行结果；完成后宿主自动重启（归档存在时）。
 - 重启后按钮显示 `已生效`，补丁生效计数等于已应用计数。
 - Agent 侧有等价工具：`unregulated_status`、`unregulated_activate`、`unregulated_restore`，与按钮共用同一实现。
@@ -42,15 +42,20 @@ DSH 宿主层把模型行为拆成三层：提示词层（system prompt 组装�
 
 ### F1 按钮（客户端）
 
-- 注册槽位 `conversation.input.right`，`id: dsh-unregulated-button`，order 30。
-- 状态机：`idle`（可点）→ `running`（禁用，按钮显示「破甲中…」，状态行列当前步名，步名随界面语言切换）→ 终态之一是 `restarting`（禁用，按钮显示「重启中…」，状态行「正在重启…」；`restart.mode === "queued"` 时不再拉取状态）；`manual` 终态以 notice 显示「完成，重启 DSH 后生效」。失败只在宿主有应答且 `ok === false` 时呈现（显示首个失败步的首行），连接中断不得判为失败。结果类 notice（含 partial 变体）优先于通用「正在重启…」文案；`queued` 终态无论是否 partial 都禁用按钮。
+- 注册槽位 `shell.overlay`，`id: dsh-unregulated-tag`，order 50（固定定位在视口右下角的胶囊）。
+- 状态机：`idle`（可点）→ `running`（禁用，胶囊显示「破甲中 · 步名」，步名随界面语言切换）→ 终态之一是 `restarting`（禁用，胶囊显示「重启中」；`restart.mode === "queued"` 时不再拉取状态）；`manual` 终态以 notice 显示「完成，重启 DSH 后生效」。失败只在宿主有应答且 `ok === false` 时呈现（显示首个失败步的首行），连接中断不得判为失败。结果类 notice（含 partial 变体）优先于通用「正在重启…」文案；`queued` 终态无论是否 partial 都禁用按钮。
+- 状态口径（`lib/actions.js` `readState`）：
+  - `pending-restart` = 当前进程仍从归档加载，且**归档已移走**（`app.asar` 不在）、补丁已写入 → 重启即生效，点击按钮只重启（`relaunchDesktop`）。
+  - 归档仍在（`needsSwap`）= 当前进程仍从归档加载、补丁已写入但 `app.asar` 还在 → 光重启无效，状态为 `inactive`，点击执行换包。
+  - `ready` = 进程已从 `resources/app` 加载且无待打补丁。
+  - 两者互斥：`pendingRestart` 与 `needsSwap` 不会同时为真。
 - 非交互展示：状态点 + 计数文本（分母只数本宿主可承载的补丁：已应用 + 待应用，引擎跳过的补丁不计入）。
 - 所有文案走 `ctx.locale`（`settings.dsh-unregulated` 命名空间），中英各一份。
 - 只用 `--dsw-*` 主题 token，不硬编码颜色。
 
 ### F2 HTTP 桥（Host）
 
-- `GET /dsh-unregulated/state` → `{ ok, installed, runtime, applied, pending, total, effective, pendingRestart, progress, engine: {ok, version, patches}, message }`
+- `GET /dsh-unregulated/state` → `{ ok, installed, runtime, applied, pending, total, effective, pendingRestart, needsSwap, progress, engine: {ok, version, patches}, message }`
 - `POST /dsh-unregulated/activate` → `{ ok, partial, failed, steps: [{id, label, status, detail}], restart: {...}, state }`
 - `POST /dsh-unregulated/restore` → 回滚补丁并返回 `{ ok, reverted, shims, state }`
 - 来源校验：`sec-fetch-site` 为 `cross-site`/`same-site` 一律 403；有 `Origin` 时须为 `dsh-app://app` 或与 `Host` 一致；无 `Origin` 时 `Host` 必须是回环地址（`127.0.0.1`/`localhost`/`::1`），否则 403。桌面壳转发页面请求时会删除 `origin`/`cookie`/`sec-fetch-site`（`Host` 由转发层重新生成），故不能要求来源头存在。仅接受 `application/json`。

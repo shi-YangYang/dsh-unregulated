@@ -113,6 +113,9 @@ window.__ModuleLoader__.load({
       const message = String(view?.message || "");
       if (message === "ready" || message === "pending-restart") return `${t(message)} · ${count}`;
       if (message === "engine-missing" || message === "missing-ai-base" || message === "state-failed") return t(message);
+      // The archive is still on disk: the click is what swaps it, so the action
+      // name stays on the pill instead of a state word.
+      if (message === "inactive" && view?.needsSwap) return `${t("action")} · ${count}`;
       // No state yet, or an inactive host: the action itself is the label.
       return view ? `${t("action")} · ${count}` : t("action");
     }
