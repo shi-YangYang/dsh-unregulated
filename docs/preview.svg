@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="A lock button beside the composer and its status">
+  <rect width="640" height="300" rx="20" fill="#eef1f6"/>
+  <rect x="48" y="90" width="544" height="88" rx="18" fill="#ffffff" stroke="#c3cedd" stroke-width="2"/>
+  <rect x="76" y="118" width="190" height="10" rx="5" fill="#d6dde7"/>
+  <rect x="76" y="140" width="120" height="8" rx="4" fill="#e4e9f1"/>
+  <rect x="452" y="114" width="112" height="40" rx="10" fill="#161a20"/>
+  <path d="M469 133v-5a5 5 0 0 1 9.2-2.7" fill="none" stroke="#5ad2a0" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="466" y="132" width="15" height="13" rx="3" fill="#5ad2a0"/>
+  <path d="M473.5 136v4" stroke="#161a20" stroke-width="2" stroke-linecap="round"/>
+  <rect x="492" y="129" width="52" height="10" rx="5" fill="#5ad2a0"/>
+  <circle cx="76" cy="206" r="6" fill="#2f9e6f"/>
+  <rect x="90" y="201" width="76" height="10" rx="5" fill="#b7c3d2"/>
+  <rect x="452" y="201" width="112" height="10" rx="5" fill="#2f9e6f"/>
+</svg>

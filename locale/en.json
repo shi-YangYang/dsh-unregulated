@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "One-click unregulated",
+    "description": "The Unregulate button at the right of the composer: one click applies the whole unregulated setup, then DSH restarts and the current session ends. The engine ships with the package, so nothing else has to be installed. Disabling or removing this plugin takes away the button and the prompt; patches already written are not reverted.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,241 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { installHttp, isJson, routeHandlers, ROUTES, sameOrigin } from "../lib/http.js";
+
+function request(overrides = {}) {
+  return { method: "GET", headers: {}, ...overrides };
+}
+
+function response() {
+  return {
+    status: 0,
+    headers: null,
+    body: "",
+    writeHead(status, headers) {
+      this.status = status;
+      this.headers = headers;
+    },
+    end(body) {
+      this.body = String(body || "");
+    },
+  };
+}
+
+function actions() {
+  const calls = [];
+  return {
+    calls,
+    readState: async () => {
+      calls.push("state");
+      return { ok: true, marker: "state" };
+    },
+    activate: async () => {
+      calls.push("activate");
+      return { ok: true, marker: "activate" };
+    },
+    restore: async () => {
+      calls.push("restore");
+      return { ok: true, marker: "restore" };
+    },
+  };
+}
+
+function route(routes, path) {
+  const found = routes.find((entry) => entry.path === path);
+  assert.ok(found, `route ${path} is registered`);
+  return found;
+}
+
+const PORT = "127.0.0.1:61006";
+/** The desktop shell deletes host/origin/sec-fetch-site; the wire still carries Host. */
+const LOOPBACK = { host: PORT };
+const SAME_ORIGIN = { "sec-fetch-site": "same-origin", ...LOOPBACK };
+const JSON_HEADERS = { "content-type": "application/json", ...SAME_ORIGIN };
+
+test("the three routes keep their paths and methods", () => {
+  const routes = routeHandlers({}, actions());
+  assert.deepEqual(routes.map((entry) => [entry.path, entry.method]), [
+    [ROUTES.state, "GET"],
+    [ROUTES.activate, "POST"],
+    [ROUTES.restore, "POST"],
+  ]);
+});
+
+test("a cross-site request is refused before the operation runs", async () => {
+  const stub = actions();
+  const routes = routeHandlers({}, stub);
+  for (const site of ["cross-site", "same-site"]) {
+    const res = response();
+    await route(routes, ROUTES.state).handler(request({ headers: { "sec-fetch-site": site, ...LOOPBACK } }), res);
+    assert.equal(res.status, 403);
+    assert.match(res.body, /cross-origin blocked/);
+  }
+  assert.deepEqual(stub.calls, []);
+});
+
+test("the desktop shell request carries no origin headers and still reaches the operation", async () => {
+  const stub = actions();
+  const routes = routeHandlers({}, stub);
+  const res = response();
+  await route(routes, ROUTES.state).handler(request({ headers: { accept: "application/json", ...LOOPBACK } }), res);
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(res.body), { ok: true, marker: "state" });
+  assert.deepEqual(stub.calls, ["state"]);
+});
+
+test("the shell origin is accepted even without a Host header", async () => {
+  const res = response();
+  const routes = routeHandlers({}, actions());
+  await route(routes, ROUTES.state).handler(request({ headers: { origin: "dsh-app://app" } }), res);
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(res.body), { ok: true, marker: "state" });
+});
+
+test("a request without an origin header and with a foreign host is refused", async () => {
+  const stub = actions();
+  const routes = routeHandlers({}, stub);
+  const res = response();
+  await route(routes, ROUTES.state).handler(request({ headers: { host: "evil.example" } }), res);
+  assert.equal(res.status, 403);
+  assert.match(res.body, /cross-origin blocked/);
+  assert.deepEqual(stub.calls, []);
+});
+
+test("a request that names only sec-fetch-site: same-origin is accepted over a loopback host", async () => {
+  const res = response();
+  const routes = routeHandlers({}, actions());
+  await route(routes, ROUTES.state).handler(request({ headers: { "sec-fetch-site": "same-origin", ...LOOPBACK } }), res);
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(res.body), { ok: true, marker: "state" });
+});
+
+test("a navigation header is not treated as cross-site", async () => {
+  const res = response();
+  const routes = routeHandlers({}, actions());
+  await route(routes, ROUTES.state).handler(request({ headers: { "sec-fetch-site": "none", ...LOOPBACK } }), res);
+  assert.equal(res.status, 200);
+});
+
+test("an origin naming another host is refused", async () => {
+  const res = response();
+  const routes = routeHandlers({}, actions());
+  await route(routes, ROUTES.state).handler(
+    request({ headers: { "sec-fetch-site": "same-origin", origin: "http://evil.example", host: PORT } }),
+    res,
+  );
+  assert.equal(res.status, 403);
+});
+
+test("a same-origin request runs the operation", async () => {
+  const res = response();
+  const routes = routeHandlers({}, actions());
+  await route(routes, ROUTES.state).handler(
+    request({ headers: { "sec-fetch-site": "same-origin", origin: `http://${PORT}`, host: PORT } }),
+    res,
+  );
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(res.body), { ok: true, marker: "state" });
+  assert.equal(res.headers["cache-control"], "no-store");
+});
+
+test("a POST without a JSON content type is refused", async () => {
+  const stub = actions();
+  const routes = routeHandlers({}, stub);
+  for (const headers of [{ ...SAME_ORIGIN }, { "content-type": "text/plain", ...SAME_ORIGIN }]) {
+    const res = response();
+    await route(routes, ROUTES.activate).handler(request({ method: "POST", headers }), res);
+    assert.equal(res.status, 415);
+  }
+  assert.deepEqual(stub.calls, []);
+});
+
+test("a JSON POST reaches the operation", async () => {
+  const stub = actions();
+  const routes = routeHandlers({}, stub);
+  const activate = response();
+  await route(routes, ROUTES.activate).handler(request({ method: "POST", headers: JSON_HEADERS }), activate);
+  assert.equal(activate.status, 200);
+  assert.deepEqual(JSON.parse(activate.body), { ok: true, marker: "activate" });
+
+  const restore = response();
+  await route(routes, ROUTES.restore).handler(request({ method: "POST", headers: JSON_HEADERS }), restore);
+  assert.deepEqual(JSON.parse(restore.body), { ok: true, marker: "restore" });
+  assert.deepEqual(stub.calls, ["activate", "restore"]);
+});
+
+test("a wrong method answers 405 with the allowed one", async () => {
+  const res = response();
+  const routes = routeHandlers({}, actions());
+  await route(routes, ROUTES.state).handler(request({ method: "DELETE", headers: SAME_ORIGIN }), res);
+  assert.equal(res.status, 405);
+  assert.equal(res.headers.allow, "GET");
+});
+
+test("a throwing operation answers 500 with its reason", async () => {
+  const routes = routeHandlers({}, {
+    readState: async () => {
+      throw new Error("probe failed");
+    },
+    activate: async () => ({}),
+    restore: async () => ({}),
+  });
+  const res = response();
+  await route(routes, ROUTES.state).handler(request({ headers: SAME_ORIGIN }), res);
+  assert.equal(res.status, 500);
+  assert.deepEqual(JSON.parse(res.body), { ok: false, error: "probe failed" });
+});
+
+test("installHttp registers the routes on the injected web server and disposes them", () => {
+  const registered = [];
+  const disposed = [];
+  const ctx = {
+    inject(services, callback) {
+      assert.deepEqual(services, ["webServer"]);
+      let cleanup = () => {};
+      callback({
+        effect(factory) {
+          cleanup = factory();
+          return cleanup;
+        },
+        webServer: {
+          register(entry) {
+            registered.push(entry);
+            return () => disposed.push(entry.path);
+          },
+        },
+      });
+      return () => cleanup();
+    },
+  };
+  const dispose = installHttp(ctx);
+  assert.equal(registered.length, 3);
+  assert.deepEqual(registered.map((entry) => entry.kind), ["exact", "exact", "exact"]);
+  dispose();
+  assert.equal(disposed.length, 3);
+});
+
+test("sameOrigin and isJson read the headers the bridge relies on", () => {
+  // The desktop shell and local tools: no origin headers, loopback Host.
+  assert.equal(sameOrigin(request({ headers: { host: PORT } })), true);
+  assert.equal(sameOrigin(request({ headers: { host: "LocalHost:61006" } })), true);
+  assert.equal(sameOrigin(request({ headers: { host: "[::1]:61006" } })), true);
+  assert.equal(sameOrigin(request({ headers: { host: "::1" } })), true);
+  assert.equal(sameOrigin(request()), false, "a request with no Host is not loopback");
+  assert.equal(sameOrigin(request({ headers: { accept: "application/json" } })), false);
+  assert.equal(sameOrigin(request({ headers: { host: "evil.example" } })), false);
+  assert.equal(sameOrigin(request({ headers: { host: "127.0.0.1.evil.example" } })), false);
+  // The shell forwards its own origin only.
+  assert.equal(sameOrigin(request({ headers: { origin: "dsh-app://app" } })), true);
+  assert.equal(sameOrigin(request({ headers: { origin: "null" } })), false);
+  // Browser requests.
+  assert.equal(sameOrigin(request({ headers: { "sec-fetch-site": "same-origin", ...LOOPBACK } })), true);
+  assert.equal(sameOrigin(request({ headers: { "sec-fetch-site": "none", ...LOOPBACK } })), true);
+  assert.equal(sameOrigin(request({ headers: { "sec-fetch-site": "cross-site", ...LOOPBACK } })), false);
+  assert.equal(sameOrigin(request({ headers: { "sec-fetch-site": "same-site", ...LOOPBACK } })), false);
+  assert.equal(sameOrigin(request({ headers: { origin: `http://${PORT}`, host: PORT } })), true);
+  assert.equal(sameOrigin(request({ headers: { origin: `http://${PORT}`, host: "evil.example" } })), false);
+  assert.equal(sameOrigin(request({ headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" } })), false);
+  assert.equal(sameOrigin(request({ headers: { origin: "not a url" } })), false);
+  assert.equal(isJson(request({ headers: { "content-type": "application/json; charset=utf-8" } })), true);
+  assert.equal(isJson(request({ headers: { "content-type": "application/x-www-form-urlencoded" } })), false);
+});
