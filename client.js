@@ -147,6 +147,9 @@ window.__ModuleLoader__.load({
     const CSS = [
       // The capsule is a container only: the two buttons own their own padding.
       ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;background:var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base));border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-panel);box-shadow:var(--dsw-elevation-soft,0 2px 8px rgba(0,0,0,.10));font-family:var(--dsw-font-family);font-size:var(--dsw-font-xs-13-font-size,13px);line-height:var(--dsw-font-xs-13-line-height,18px);overflow:hidden}",
+      // Ready and restart-pending states tint the whole pill, not just the label.
+      '.dsh-unregulated-tag[data-tone="success"]{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base)));border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 36%,var(--dsw-alias-border-l3))}',
+      '.dsh-unregulated-tag[data-tone="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 12%,var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base)));border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 30%,var(--dsw-alias-border-l3))}',
       ".dsh-unregulated-main{display:inline-flex;align-items:center;padding:9px 16px;gap:7px;font:inherit;font-weight:var(--dsw-font-xs-13-font-weight,500);color:var(--dsw-alias-label-primary);background:transparent;border:0;cursor:pointer}",
       ".dsh-unregulated-main:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover)}",
       ".dsh-unregulated-main:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px}",
@@ -496,7 +499,7 @@ window.__ModuleLoader__.load({
 
       const capsule = h(
         "div",
-        { key: "tag", className: "dsh-unregulated-tag" },
+        { key: "tag", className: "dsh-unregulated-tag", "data-tone": tone },
         h("style", { key: "css" }, CSS),
         h(
           "button",

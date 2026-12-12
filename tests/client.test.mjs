@@ -665,6 +665,9 @@ test("the capsule is a fixed pill in the bottom-right corner, colored by tokens"
   assert.match(css, /font-size:var\(--dsw-font-xs-13-font-size,13px\)/, "13px type, not the 12px micro size");
   assert.match(css, /line-height:var\(--dsw-font-xs-13-line-height,18px\)/);
   assert.match(css, /overflow:hidden/);
+  // A ready or restart-pending pill tints its own background, not just the label.
+  assert.match(css, /\.dsh-unregulated-tag\[data-tone="success"\]\{background:color-mix\(in srgb,var\(--dsw-alias-state-success-primary\)/);
+  assert.match(css, /\.dsh-unregulated-tag\[data-tone="warn"\]\{background:color-mix\(in srgb,var\(--dsw-alias-state-warn-primary\)/);
   // The main button owns the padding now, and the dot grew with the type.
   assert.match(css, /\.dsh-unregulated-main\{[^}]*padding:9px 16px;gap:7px/);
   assert.match(css, /font-weight:var\(--dsw-font-xs-13-font-weight,500\)/);
