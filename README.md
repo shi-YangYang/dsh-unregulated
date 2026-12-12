@@ -35,7 +35,7 @@ Requires DSH 0.2.x. Install this bundle in the profile that runs the desktop app
 pnpm add /path/to/dsh-unregulated
 ```
 
-The engine ships inside the package, so there is no second package to install and no version gate. The settings panel's update check points at the feed in this bundle's row config — set `updateUrl` to a JSON feed (`{ "version", "url" }`) or a GitHub `releases/latest` endpoint; leave it empty and the panel says the check is unconfigured. Restart DSH after installing. For development in this repository:
+The engine ships inside the package, so there is no second package to install and no version gate. The settings panel's update check reads `updateUrl` from this bundle's row config; it defaults to `https://api.github.com/repos/shi-YangYang/dsh-unregulated/releases/latest`, and any JSON feed shaped `{ "version", "url" }` also works. Before the first release the panel reports that nothing is published yet. Publish with `git tag v1.1.0 && git push origin dev --tags`; `release.yml` packs and uploads the tarball, and the panel then sees the new version. Restart DSH after installing. For development in this repository:
 
 ```bash
 npm test                 # node:test unit tests

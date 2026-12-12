@@ -35,7 +35,7 @@ DeepSeek Harness（DSH）把模型行为拆在三层：组装好的系统提示�
 pnpm add /path/to/dsh-unregulated    # 本插件
 ```
 
-引擎随包内置，不需要第二个包，也没有版本门。设置面板的更新检查读取本插件行配置里的 `updateUrl`：可填 JSON 源（`{ "version", "url" }`）或 GitHub 的 `releases/latest`；留空则面板显示未配置更新源。安装后重启 DSH。在本仓库内开发时：
+引擎随包内置，不需要第二个包，也没有版本门。设置面板的更新检查读取本插件行配置里的 `updateUrl`，默认指向 `https://api.github.com/repos/shi-YangYang/dsh-unregulated/releases/latest`；也可填任意返回 `{ "version", "url" }` 的 JSON 源。仓库还没有 release 时面板提示「尚未发布」。发布流程：`git tag v1.1.0 && git push origin dev --tags`，`release.yml` 打包并上传 tgz，面板即可检测到新版本。安装后重启 DSH。在本仓库内开发时：
 
 ```bash
 npm test                 # node:test 单元测试

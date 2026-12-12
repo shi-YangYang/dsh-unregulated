@@ -52,5 +52,13 @@
     "unregulated",
     "prompt-injection"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shi-YangYang/dsh-unregulated.git"
+  },
+  "homepage": "https://github.com/shi-YangYang/dsh-unregulated#readme",
+  "bugs": {
+    "url": "https://github.com/shi-YangYang/dsh-unregulated/issues"
+  }
 }
