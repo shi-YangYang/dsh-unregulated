@@ -127,33 +127,45 @@ window.__ModuleLoader__.load({
     };
 
     // One floating capsule holding two buttons; the settings panel is a modal
-    // rendered beside the capsule so its backdrop covers the whole frame.
+    // rendered beside the capsule so its backdrop covers the whole frame. Every
+    // size and colour comes from the Harness tokens the shell itself uses.
     const CSS = [
-      ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;max-width:min(70vw,320px);font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.3;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:999px;box-shadow:var(--dsw-elevation-panel,0 2px 8px rgba(0,0,0,.12));padding:4px 6px 4px 12px}",
-      ".dsh-unregulated-main{display:inline-flex;align-items:center;gap:6px;min-width:0;font-family:inherit;font-size:inherit;color:inherit;background:transparent;border:0;padding:2px 2px;cursor:pointer}",
-      ".dsh-unregulated-main:hover{color:var(--dsw-alias-label-primary)}",
-      ".dsh-unregulated-main:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;border-radius:999px}",
+      // The capsule is a container only: the two buttons own their own padding.
+      ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;background:var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base));border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-panel);box-shadow:var(--dsw-elevation-soft,0 2px 8px rgba(0,0,0,.10));font-family:var(--dsw-font-family);font-size:var(--dsw-font-xs-13-font-size,13px);line-height:var(--dsw-font-xs-13-line-height,18px);overflow:hidden}",
+      ".dsh-unregulated-main{display:inline-flex;align-items:center;padding:9px 16px;gap:7px;font:inherit;font-weight:var(--dsw-font-xs-13-font-weight,500);color:var(--dsw-alias-label-primary);background:transparent;border:0;cursor:pointer}",
+      ".dsh-unregulated-main:hover{background:var(--dsw-alias-interactive-bg-hover)}",
+      ".dsh-unregulated-main:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px}",
       ".dsh-unregulated-main[disabled]{cursor:default;color:var(--dsw-alias-label-tertiary)}",
-      ".dsh-unregulated-tag .tag-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}",
+      ".dsh-unregulated-tag .tag-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:0 0 auto}",
       ".dsh-unregulated-tag .tag-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
       '.dsh-unregulated-main[data-tone="success"]{color:var(--dsw-alias-state-success-primary)}',
       '.dsh-unregulated-main[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}',
       '.dsh-unregulated-main[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}',
-      ".dsh-unregulated-gear{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:6px;padding-left:6px;font:inherit;color:inherit;background:transparent;border:0;border-left:1px solid var(--dsw-alias-border-l2);cursor:pointer}",
-      ".dsh-unregulated-gear:hover{color:var(--dsw-alias-label-primary)}",
-      ".dsh-unregulated-gear:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;border-radius:var(--dsw-radius-sm,6px)}",
-      ".dsh-unregulated-backdrop{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--dsw-alias-bg-mask, rgba(0,0,0,.35))}",
-      ".dsh-unregulated-modal{width:min(420px, calc(100vw - 48px));max-height:70vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:12px 14px;font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.4;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg, 12px);box-shadow:var(--dsw-elevation-panel, 0 8px 24px rgba(0,0,0,.18))}",
-      ".dsh-unregulated-head{display:flex;align-items:center;justify-content:space-between;gap:8px}",
-      ".dsh-unregulated-title{font-weight:600;color:var(--dsw-alias-label-primary)}",
-      ".dsh-unregulated-section{display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l2)}",
-      ".dsh-unregulated-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}",
+      ".dsh-unregulated-gear{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;color:var(--dsw-alias-label-secondary);background:transparent;border:0;border-left:0.5px solid var(--dsw-alias-border-l2);cursor:pointer}",
+      ".dsh-unregulated-gear:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}",
+      ".dsh-unregulated-gear:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px;border-radius:var(--dsw-radius-md)}",
+      // Modal: the mask token only, the panel radius and the prominent shadow.
+      ".dsh-unregulated-backdrop{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--dsw-alias-bg-mask-2)}",
+      ".dsh-unregulated-modal{width:min(520px,100%);max-height:min(70vh,640px);display:flex;flex-direction:column;overflow:hidden;background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-base));border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-panel);box-shadow:var(--dsw-elevation-prominent)}",
+      ".dsh-unregulated-head{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 14px 24px;border-bottom:1px solid var(--dsw-alias-border-l1)}",
+      ".dsh-unregulated-title{font-size:var(--dsw-font-base-strong-16-font-size,16px);line-height:24px;font-weight:600;color:var(--dsw-alias-label-primary)}",
+      ".dsh-unregulated-close{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;font:inherit;font-size:18px;line-height:1;color:var(--dsw-alias-label-tertiary);background:transparent;border:0;border-radius:var(--dsw-radius-md);cursor:pointer}",
+      ".dsh-unregulated-close:hover{background:var(--dsw-alias-interactive-bg-hover)}",
+      ".dsh-unregulated-close:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px}",
+      ".dsh-unregulated-body{flex:1;min-height:0;overflow:auto;padding:6px 24px 20px}",
+      ".dsh-unregulated-section{padding:14px 0;border-bottom:1px solid var(--dsw-alias-border-l1)}",
+      ".dsh-unregulated-section:last-child{border-bottom:0}",
+      ".dsh-unregulated-section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}",
+      ".dsh-unregulated-section-title{font-size:var(--dsw-font-xs-13-font-size,13px);color:var(--dsw-alias-label-secondary);font-weight:500}",
+      ".dsh-unregulated-row{display:flex;justify-content:space-between;gap:16px;padding:3px 0;font-size:var(--dsw-font-xs-13-font-size,13px);line-height:20px}",
+      ".dsh-unregulated-label{color:var(--dsw-alias-label-secondary)}",
       ".dsh-unregulated-value{color:var(--dsw-alias-label-primary);text-align:right;overflow-wrap:anywhere}",
-      ".dsh-unregulated-action{font:inherit;color:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm,6px);padding:1px 8px;cursor:pointer}",
+      ".dsh-unregulated-action{height:26px;padding:0 10px;border-radius:var(--dsw-radius-sm);border:0.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-button-elevated-fill);color:var(--dsw-alias-label-primary);font-family:inherit;font-size:var(--dsw-font-xxs-12);cursor:pointer}",
       ".dsh-unregulated-action:hover{background:var(--dsw-alias-interactive-bg-hover)}",
-      ".dsh-unregulated-close{font:inherit;color:inherit;background:transparent;border:0;padding:0 4px;cursor:pointer;line-height:1}",
-      ".dsh-unregulated-link{color:var(--dsw-alias-state-business-primary)}",
-      ".dsh-unregulated-logs{margin:0;max-height:200px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary)}",
+      ".dsh-unregulated-action:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:1px}",
+      ".dsh-unregulated-logs{margin:0;padding:10px 12px;max-height:200px;overflow:auto;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2);border:0.5px solid var(--dsw-alias-border-l1);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:16px;white-space:pre-wrap;color:var(--dsw-alias-label-secondary)}",
+      ".dsh-unregulated-link{color:var(--dsw-alias-brand-primary);text-decoration:none}",
+      ".dsh-unregulated-link:hover{text-decoration:underline}",
     ].join("");
 
     /** First line of the failing step, which is what a user can act on. */
@@ -221,7 +233,7 @@ window.__ModuleLoader__.load({
       return h(
         "div",
         { key, className: "dsh-unregulated-row" },
-        h("span", null, label),
+        h("span", { className: "dsh-unregulated-label" }, label),
         h("span", { className: "dsh-unregulated-value" }, value),
       );
     }
@@ -464,6 +476,55 @@ window.__ModuleLoader__.load({
 
       if (!open) return capsule;
 
+      const sections = [
+        h(
+          "div",
+          { key: "status", className: "dsh-unregulated-section" },
+          h(
+            "div",
+            { className: "dsh-unregulated-section-head" },
+            h("span", { className: "dsh-unregulated-section-title" }, t("panelStatus")),
+            h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadStatus }, t("refresh")),
+          ),
+          row(t("runtimeLabel"), status ? runtimeText(status.runtime, t) : t("loading"), "runtime"),
+          row(t("appliedLabel"), status ? String(status.applied ?? 0) : t("unknown"), "applied"),
+          row(t("totalLabel"), status ? String(status.total ?? 0) : t("unknown"), "total"),
+          row(t("effectiveLabel"), status ? String(status.effective ?? 0) : t("unknown"), "effective"),
+          row(t("engineLabel"), version || t("unknown"), "version"),
+          row(t("promptLabel"), promptBytes ? t("bytes", { n: promptBytes }) : t("unknown"), "prompt"),
+        ),
+        h(
+          "div",
+          { key: "update", className: "dsh-unregulated-section" },
+          h(
+            "div",
+            { className: "dsh-unregulated-section-head" },
+            h("span", { className: "dsh-unregulated-section-title" }, t("panelUpdate")),
+            h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadUpdate }, t("checkUpdate")),
+          ),
+          row(t("currentVersion"), version || t("unknown"), "current"),
+          update ? h("div", { key: "result" }, updateText(update, t)) : null,
+          update?.ok && update.newer && update.url
+            ? h(
+                "a",
+                { key: "release", className: "dsh-unregulated-link", href: update.url, target: "_blank", rel: "noreferrer" },
+                t("openRelease"),
+              )
+            : null,
+        ),
+        h(
+          "div",
+          { key: "logs", className: "dsh-unregulated-section" },
+          h(
+            "div",
+            { className: "dsh-unregulated-section-head" },
+            h("span", { className: "dsh-unregulated-section-title" }, t("panelLogs")),
+            h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadLogs }, t("refresh")),
+          ),
+          h("pre", { key: "log", className: "dsh-unregulated-logs" }, logsText(logs, t)),
+        ),
+      ];
+
       // The backdrop is a sibling of the capsule, so it covers the whole frame
       // instead of living inside the pill's stacking context.
       return [
@@ -497,52 +558,7 @@ window.__ModuleLoader__.load({
                 "×",
               ),
             ),
-            h(
-              "div",
-              { className: "dsh-unregulated-section" },
-              h(
-                "div",
-                { className: "dsh-unregulated-head" },
-                h("span", { className: "dsh-unregulated-title" }, t("panelStatus")),
-                h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadStatus }, t("refresh")),
-              ),
-              row(t("runtimeLabel"), status ? runtimeText(status.runtime, t) : t("loading"), "runtime"),
-              row(t("appliedLabel"), status ? String(status.applied ?? 0) : t("unknown"), "applied"),
-              row(t("totalLabel"), status ? String(status.total ?? 0) : t("unknown"), "total"),
-              row(t("effectiveLabel"), status ? String(status.effective ?? 0) : t("unknown"), "effective"),
-              row(t("engineLabel"), version || t("unknown"), "version"),
-              row(t("promptLabel"), promptBytes ? t("bytes", { n: promptBytes }) : t("unknown"), "prompt"),
-            ),
-            h(
-              "div",
-              { className: "dsh-unregulated-section" },
-              h(
-                "div",
-                { className: "dsh-unregulated-head" },
-                h("span", { className: "dsh-unregulated-title" }, t("panelUpdate")),
-                h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadUpdate }, t("checkUpdate")),
-              ),
-              row(t("currentVersion"), version || t("unknown"), "current"),
-              update ? h("div", { key: "update" }, updateText(update, t)) : null,
-              update?.ok && update.newer && update.url
-                ? h(
-                    "a",
-                    { key: "release", className: "dsh-unregulated-link", href: update.url, target: "_blank", rel: "noreferrer" },
-                    t("openRelease"),
-                  )
-                : null,
-            ),
-            h(
-              "div",
-              { className: "dsh-unregulated-section" },
-              h(
-                "div",
-                { className: "dsh-unregulated-head" },
-                h("span", { className: "dsh-unregulated-title" }, t("panelLogs")),
-                h("button", { type: "button", className: "dsh-unregulated-action", onClick: loadLogs }, t("refresh")),
-              ),
-              h("pre", { key: "logs", className: "dsh-unregulated-logs" }, logsText(logs, t)),
-            ),
+            h("div", { key: "body", className: "dsh-unregulated-body" }, sections),
           ),
         ),
       ];

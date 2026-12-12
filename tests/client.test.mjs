@@ -68,6 +68,13 @@ const textOf = (node) => {
 };
 
 function findByClass(node, className) {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const hit = findByClass(child, className);
+      if (hit) return hit;
+    }
+    return null;
+  }
   if (!node || typeof node !== "object") return null;
   if (String(node.props?.className || "") === className) return node;
   for (const child of node.children || []) {
@@ -647,33 +654,59 @@ test("the pill keeps the operating hint in its title and names itself", async ()
 test("the capsule is a fixed pill in the bottom-right corner, colored by tokens", () => {
   const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
   const css = harness.css(harness.render());
-  assert.match(css, /\.dsh-unregulated-tag\{position:fixed;right:24px;bottom:24px/);
-  assert.match(css, /border-radius:999px/);
-  assert.match(css, /font-size:var\(--dsw-font-xxs-12\)/);
-  assert.match(css, /background:var\(--dsw-alias-bg-base\)/);
-  assert.match(css, /border:1px solid var\(--dsw-alias-border-l2\)/);
-  assert.match(css, /box-shadow:var\(--dsw-elevation-panel,0 2px 8px rgba\(0,0,0,\.12\)\)/);
-  assert.match(css, /z-index:30/);
-  assert.match(css, /\.tag-dot\{width:6px;height:6px;border-radius:50%;background:currentColor/);
+  assert.match(css, /\.dsh-unregulated-tag\{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center/);
+  assert.match(css, /background:var\(--dsw-alias-button-elevated-fill,var\(--dsw-alias-bg-base\)\)/);
+  assert.match(css, /border:0\.5px solid var\(--dsw-alias-border-l3\)/);
+  assert.match(css, /border-radius:var\(--dsw-radius-panel\)/);
+  assert.match(css, /box-shadow:var\(--dsw-elevation-soft,0 2px 8px rgba\(0,0,0,\.10\)\)/);
+  assert.match(css, /font-family:var\(--dsw-font-family\)/);
+  assert.match(css, /font-size:var\(--dsw-font-xs-13-font-size,13px\)/, "13px type, not the 12px micro size");
+  assert.match(css, /line-height:var\(--dsw-font-xs-13-line-height,18px\)/);
+  assert.match(css, /overflow:hidden/);
+  // The main button owns the padding now, and the dot grew with the type.
+  assert.match(css, /\.dsh-unregulated-main\{[^}]*padding:9px 16px;gap:7px/);
+  assert.match(css, /font-weight:var\(--dsw-font-xs-13-font-weight,500\)/);
+  assert.match(css, /color:var\(--dsw-alias-label-primary\)/);
+  assert.match(css, /\.dsh-unregulated-main:hover\{background:var\(--dsw-alias-interactive-bg-hover\)\}/);
+  assert.match(css, /\.tag-dot\{width:7px;height:7px;border-radius:50%;background:currentColor/);
   assert.match(css, /\.dsh-unregulated-main\[data-tone="success"\]\{color:var\(--dsw-alias-state-success-primary\)\}/);
   assert.match(css, /\.dsh-unregulated-main\[data-tone="warn"\]\{color:var\(--dsw-alias-state-warn-primary\)\}/);
   assert.match(css, /\.dsh-unregulated-main\[data-tone="error"\]\{color:var\(--dsw-alias-state-error-primary\)\}/);
   // The two buttons are separated by a hairline, not by a colour block.
-  assert.match(css, /\.dsh-unregulated-gear\{[^}]*border-left:1px solid var\(--dsw-alias-border-l2\)/);
+  assert.match(css, /\.dsh-unregulated-gear\{[^}]*width:34px;height:34px/);
+  assert.match(css, /\.dsh-unregulated-gear\{[^}]*border-left:0\.5px solid var\(--dsw-alias-border-l2\)/);
+  assert.match(css, /\.dsh-unregulated-gear\{[^}]*color:var\(--dsw-alias-label-secondary\)/);
+  assert.match(css, /\.dsh-unregulated-gear:hover\{background:var\(--dsw-alias-interactive-bg-hover\);color:var\(--dsw-alias-label-primary\)\}/);
   assert.equal(css.includes("opacity"), false, "the disabled state uses a label token, not opacity");
   assert.match(css, /\[disabled\]\{cursor:default;color:var\(--dsw-alias-label-tertiary\)\}/);
   assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, "no hard-coded colors");
 });
 
-test("the settings panel is a centred modal behind a backdrop", () => {
+test("the settings panel is a centred modal built like the native dialog", () => {
   const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
   const css = harness.css(harness.render());
-  assert.match(css, /\.dsh-unregulated-backdrop\{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var\(--dsw-alias-bg-mask, rgba\(0,0,0,\.35\)\)\}/);
-  assert.match(css, /\.dsh-unregulated-modal\{width:min\(420px, calc\(100vw - 48px\)\);max-height:70vh;overflow:auto/);
-  assert.match(css, /border-radius:var\(--dsw-radius-lg, 12px\)/);
-  assert.match(css, /box-shadow:var\(--dsw-elevation-panel, 0 8px 24px rgba\(0,0,0,\.18\)\)/);
-  assert.match(css, /\.dsh-unregulated-logs\{[^}]*max-height:200px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace/);
+  // The mask is the shell's own token: no hand-written rgba layer behind it.
+  assert.match(css, /\.dsh-unregulated-backdrop\{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:24px;background:var\(--dsw-alias-bg-mask-2\)\}/);
+  assert.match(css, /\.dsh-unregulated-modal\{width:min\(520px,100%\);max-height:min\(70vh,640px\)/);
+  assert.match(css, /background:var\(--dsw-alias-bg-overlay,var\(--dsw-alias-bg-base\)\)/);
+  assert.match(css, /border:0\.5px solid var\(--dsw-alias-border-l3\)/);
+  assert.match(css, /border-radius:var\(--dsw-radius-panel\)/);
+  assert.match(css, /box-shadow:var\(--dsw-elevation-prominent\)/);
+  // Header, title, close button and the scroll body follow the dialog metrics.
+  assert.match(css, /\.dsh-unregulated-head\{[^}]*padding:18px 20px 14px 24px;border-bottom:1px solid var\(--dsw-alias-border-l1\)/);
+  assert.match(css, /\.dsh-unregulated-title\{font-size:var\(--dsw-font-base-strong-16-font-size,16px\);line-height:24px;font-weight:600/);
+  assert.match(css, /\.dsh-unregulated-close\{[^}]*width:32px;height:32px/);
+  assert.match(css, /\.dsh-unregulated-close\{[^}]*border-radius:var\(--dsw-radius-md\)/);
+  assert.match(css, /\.dsh-unregulated-close\{[^}]*color:var\(--dsw-alias-label-tertiary\)/);
+  assert.match(css, /\.dsh-unregulated-body\{flex:1;min-height:0;overflow:auto;padding:6px 24px 20px\}/);
+  assert.match(css, /\.dsh-unregulated-section\{padding:14px 0;border-bottom:1px solid var\(--dsw-alias-border-l1\)\}/);
+  assert.match(css, /\.dsh-unregulated-section:last-child\{border-bottom:0\}/);
+  assert.match(css, /\.dsh-unregulated-row\{[^}]*padding:3px 0;font-size:var\(--dsw-font-xs-13-font-size,13px\);line-height:20px/);
+  assert.match(css, /\.dsh-unregulated-action\{height:26px;padding:0 10px;border-radius:var\(--dsw-radius-sm\);border:0\.5px solid var\(--dsw-alias-border-l3\)/);
+  assert.match(css, /\.dsh-unregulated-logs\{[^}]*padding:10px 12px;max-height:200px;overflow:auto;border-radius:var\(--dsw-radius-sm\);background:var\(--dsw-alias-bg-layer-2\)[^}]*font-size:11px;line-height:16px;white-space:pre-wrap/);
+  assert.match(css, /\.dsh-unregulated-link\{color:var\(--dsw-alias-brand-primary\);text-decoration:none\}/);
   assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, "no hard-coded colors in the modal either");
+  assert.equal(css.includes("999px"), false, "the capsule is no longer a full pill");
 });
 
 test("a click on the pill is disabled while running or restarting", async () => {
@@ -902,7 +935,7 @@ test("closing gives the focus back to the gear", async () => {
   assert.equal(focused, 2, "the × does too");
 });
 
-test("the gear draws a sliders icon and keeps a 22px hit area", () => {
+test("the gear draws a sliders icon in a 34px hit area", () => {
   const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
   const gear = harness.gear(harness.render());
   const svg = findByType(gear, "svg");
@@ -916,7 +949,7 @@ test("the gear draws a sliders icon and keeps a 22px hit area", () => {
   assert.equal(knobs.length, 3, "one knob per rail");
   assert.equal(knobs.every((node) => node.props.fill === "currentColor"), true);
   assert.equal(textOf(gear), "", "the icon carries no text");
-  assert.match(harness.css(harness.render()), /\.dsh-unregulated-gear\{[^}]*width:22px;height:22px/);
+  assert.match(harness.css(harness.render()), /\.dsh-unregulated-gear\{[^}]*width:34px;height:34px/);
 });
 
 test("the host source is shown in words, not as a raw token", async () => {
