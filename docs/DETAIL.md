@@ -1,1 +1,1 @@
-![A lock button beside the composer and its status](preview.svg)
+![An unregulate pill floating in the bottom-right corner of the window](preview.svg)

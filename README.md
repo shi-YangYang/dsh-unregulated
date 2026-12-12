@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A518-3c873a)](package.json)
 
-One button in the DeepSeek Harness composer: it unpacks the Host, applies every patch, injects the bundled prompt, then swaps `app.asar` and restarts DSH.
+One pill in the bottom-right corner of the DSH window: a click unpacks the Host, applies every patch, injects the bundled prompt, then swaps `app.asar` and restarts DSH.
 
 [中文说明](README.zh-CN.md)
 
@@ -44,7 +44,7 @@ node scripts/selftest.mjs  # manifest, patch, locale, artwork checks
 
 ## Usage
 
-Open any conversation and click `一键破甲` at the right of the composer. The line beside it reports the state as the run goes:
+Click the `一键破甲` pill floating in the bottom-right corner; its own text reports the state as the run goes:
 
 ```text
 未生效 0/n  →  破甲中…  →  重启中…（desktop restarts itself）  →  已生效 n/n

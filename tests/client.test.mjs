@@ -50,9 +50,17 @@ function loadPlugin() {
   };
 }
 
+const rawTextOf = (node) => {
+  if (node === null || node === undefined || node === false) return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  return (node.children || []).map(rawTextOf).join("");
+};
+
+/** Visible text: a `<style>` child is CSS, not a label, so it is skipped. */
 const textOf = (node) => {
   if (node === null || node === undefined || node === false) return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
+  if (node.type === "style") return "";
   return (node.children || []).map(textOf).join("");
 };
 
@@ -66,14 +74,15 @@ function findByClass(node, className) {
   return null;
 }
 
+function findAll(node, predicate, found = []) {
+  if (!node || typeof node !== "object") return found;
+  if (predicate(node)) found.push(node);
+  for (const child of node.children || []) findAll(child, predicate, found);
+  return found;
+}
+
 function findByType(node, type) {
-  if (!node || typeof node !== "object") return null;
-  if (node.type === type) return node;
-  for (const child of node.children || []) {
-    const hit = findByType(child, type);
-    if (hit) return hit;
-  }
-  return null;
+  return findAll(node, (child) => child.type === type)[0] || null;
 }
 
 const settle = async (rounds = 3) => {
@@ -81,7 +90,7 @@ const settle = async (rounds = 3) => {
 };
 
 /**
- * Mount the button with a stateful React stand-in: hooks keep their slot order,
+ * Mount the pill with a stateful React stand-in: hooks keep their slot order,
  * state updates land in the slots, and a render reads them back.
  */
 function setup(options = {}) {
@@ -174,11 +183,11 @@ function setup(options = {}) {
     render,
     dict: () => zh,
     other: () => en,
-    status: (tree) => textOf(findByClass(tree, "status")),
-    statusNode: (tree) => findByClass(tree, "status"),
-    tone: (tree) => findByClass(tree, "status")?.props["data-tone"],
+    // The capsule text: `written/total` after the label, live region included.
+    text: (tree) => textOf(findByClass(tree, "tag-text")),
     button: (tree) => findByType(tree, "button"),
-    css: (tree) => textOf(findByType(tree, "style")),
+    tone: (tree) => findByType(tree, "button")?.props["data-tone"],
+    css: (tree) => rawTextOf(findByType(tree, "style")),
   };
 }
 
@@ -209,10 +218,11 @@ test("the client plugin waits for slots and locale", () => {
   assert.equal(typeof plugin.apply, "function");
 });
 
-test("apply registers the dictionary and one button in the composer row", () => {
+test("apply registers the dictionary and one tag in the frame-wide overlay", () => {
   const { plugin } = loadPlugin();
   const labels = [];
   const registered = [];
+  let injectedSlot = null;
   const ctx = {
     effect(factory, label) {
       labels.push(label);
@@ -229,7 +239,7 @@ test("apply registers the dictionary and one button in the composer row", () => 
     },
     slots: {
       inject(key, callback) {
-        assert.equal(key, "conversation.input.right");
+        injectedSlot = key;
         return callback();
       },
       register(options, component) {
@@ -239,14 +249,14 @@ test("apply registers the dictionary and one button in the composer row", () => 
     },
   };
   plugin.apply(ctx);
+  assert.equal(injectedSlot, "shell.overlay");
   assert.equal(registered.length, 1);
   const [{ options, component }] = registered;
-  assert.equal(options.name, "conversation.input.right");
-  assert.equal(options.id, "dsh-unregulated-button");
-  assert.equal(options.order, 30);
+  assert.equal(options.name, "shell.overlay");
+  assert.equal(options.id, "dsh-unregulated-tag");
+  assert.equal(options.order, 50);
   assert.equal(typeof component, "function");
-  const props = options.inject("session-1");
-  assert.equal(props.sessionId, "session-1");
+  const props = options.inject();
   assert.equal(props.t("action"), "settings.dsh-unregulated:action");
   assert.ok(labels.includes("dsh-unregulated: dictionaries"));
 });
@@ -268,7 +278,7 @@ test("both dictionaries carry the same keys, including every Host message", () =
     slots: { inject: (_key, callback) => callback(), register: () => noop },
   });
   assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort());
-  for (const key of ["engine-missing", "missing-ai-base", "state-failed", "pending-restart", "ready", "inactive", "busy", "manual", "partial", "queuedPartial", "manualPartial"]) {
+  for (const key of ["engine-missing", "missing-ai-base", "state-failed", "pending-restart", "ready", "busy", "manual", "partial", "queuedPartial", "manualPartial"]) {
     assert.equal(typeof zh[key], "string", `zh.${key} exists`);
     assert.equal(typeof en[key], "string", `en.${key} exists`);
   }
@@ -276,125 +286,215 @@ test("both dictionaries carry the same keys, including every Host message", () =
     assert.equal(typeof zh[`step-${step}`], "string", `zh.step-${step} exists`);
     assert.equal(typeof en[`step-${step}`], "string", `en.step-${step} exists`);
   }
-  for (const key of ["running", "restarting", "restartingAction"]) {
+  for (const key of ["action", "hint", "running", "restarting"]) {
     assert.equal(typeof zh[key], "string", `zh.${key} exists`);
   }
 });
 
-test("the status line follows the message the Host reports", async () => {
-  const cases = [
-    ["engine-missing", "引擎不可用"],
-    ["missing-ai-base", "未找到宿主"],
-    ["state-failed", "读取状态失败"],
-    ["pending-restart", "待重启"],
-    ["inactive", "未生效 0/60"],
-    ["ready", "已生效 60/60"],
-  ];
-  for (const [message, expected] of cases) {
-    const { harness } = viewHarness({ message, effective: message === "ready" ? 60 : 0, total: 60 });
-    harness.render();
-    await settle();
-    assert.equal(harness.status(harness.render()), expected, `message ${message}`);
-  }
-});
-
-test("a state that cannot be read is not shown as an empty count", async () => {
-  const { harness } = viewHarness({ message: "state-failed", effective: 0, total: 0 });
+test("the whole component is one button with the dot and the text inside it", async () => {
+  const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
   harness.render();
   await settle();
   const tree = harness.render();
-  assert.equal(harness.status(tree), "读取状态失败");
-  assert.notEqual(harness.status(tree), "未生效 0/0");
+  assert.equal(tree.type, "button", "the slot renders a button, not a wrapper");
+  assert.equal(findAll(tree, (node) => node.type === "button").length, 1, "exactly one button");
+  assert.equal(findByClass(tree, "status"), null, "there is no second status node");
+  const button = harness.button(tree);
+  assert.equal(button.props.className, "dsh-unregulated-tag");
+  const spans = findAll(button, (node) => node.type === "span");
+  assert.deepEqual(spans.map((node) => node.props.className), ["tag-dot", "tag-text"]);
+  assert.equal(spans[0].props["aria-hidden"], "true");
+  assert.equal(spans[1].props.role, "status");
+  assert.equal(spans[1].props["aria-live"], "polite");
+  assert.equal(textOf(spans[0]), "", "the dot carries no text");
+});
+
+test("the capsule text merges the action and the state", async () => {
+  const cases = [
+    ["idle", null, "一键破甲"],
+    ["inactive", { message: "inactive", applied: 0, total: 60, effective: 0 }, "一键破甲 · 0/60"],
+    ["ready", { message: "ready", applied: 60, total: 60, effective: 60 }, "已生效 · 60/60"],
+    ["pending-restart", { message: "pending-restart", applied: 60, total: 60, effective: 0 }, "待重启 · 60/60"],
+    ["engine-missing", { message: "engine-missing", applied: 0, total: 0, effective: 0 }, "引擎不可用"],
+    ["missing-ai-base", { message: "missing-ai-base", applied: 0, total: 0, effective: 0 }, "未找到宿主"],
+    ["state-failed", { message: "state-failed", applied: 0, total: 0, effective: 0 }, "状态读取失败"],
+  ];
+  for (const [name, view, expected] of cases) {
+    const harness = view
+      ? viewHarness(view).harness
+      : setup({ fetch: async () => ({ ok: false, json: async () => ({}) }) });
+    harness.render();
+    await settle();
+    assert.equal(harness.text(harness.render()), expected, `state ${name}`);
+    assert.equal(textOf(harness.button(harness.render())), expected, `state ${name} is the button's own text`);
+  }
+});
+
+test("a run in flight names the step inside the capsule", async () => {
+  const harness = setup({
+    fetch: async (url) => {
+      if (url === STATE_URL) {
+        return {
+          ok: true,
+          json: async () => ({ message: "inactive", applied: 0, total: 60, effective: 0, progress: { id: "patches", label: "应用补丁" } }),
+        };
+      }
+      return new Promise(() => {});
+    },
+  });
+  harness.render();
+  await settle();
+  harness.button(harness.render()).props.onClick();
+  await settle();
+  const tree = harness.render();
+  assert.equal(harness.text(tree), "破甲中 · 应用补丁");
+  assert.equal(harness.button(tree).props.disabled, true, "a running pill cannot be clicked again");
+  assert.equal(harness.button(tree).props.title.includes("应用补丁"), true);
+});
+
+test("a run without a published step falls back to the plain running text", async () => {
+  const harness = setup({
+    fetch: async (url) => {
+      if (url === STATE_URL) return { ok: true, json: async () => ({ message: "inactive", applied: 0, total: 60, effective: 0 }) };
+      return new Promise(() => {});
+    },
+  });
+  harness.render();
+  await settle();
+  harness.button(harness.render()).props.onClick();
+  await settle();
+  assert.equal(harness.text(harness.render()), "破甲中");
+});
+
+test("the running step name follows the UI language", async () => {
+  const harness = setup({
+    lang: "en",
+    fetch: async (url) => {
+      if (url === STATE_URL) {
+        return {
+          ok: true,
+          json: async () => ({ message: "inactive", applied: 0, total: 60, effective: 0, progress: { id: "patches", label: "应用补丁" } }),
+        };
+      }
+      return new Promise(() => {});
+    },
+  });
+  harness.render();
+  await settle();
+  harness.button(harness.render()).props.onClick();
+  await settle();
+  assert.equal(harness.text(harness.render()), "Applying · Applying patches");
+});
+
+test("an unknown step id falls back to the label the Host sends", async () => {
+  const harness = setup({
+    fetch: async (url) => {
+      if (url === STATE_URL) {
+        return {
+          ok: true,
+          json: async () => ({ message: "inactive", applied: 0, total: 60, effective: 0, progress: { id: "custom", label: "自定义步" } }),
+        };
+      }
+      return new Promise(() => {});
+    },
+  });
+  harness.render();
+  await settle();
+  harness.button(harness.render()).props.onClick();
+  await settle();
+  assert.equal(harness.text(harness.render()), "破甲中 · 自定义步");
 });
 
 test("the tone follows the state", async () => {
-  const ready = viewHarness({ message: "ready", effective: 60, total: 60 });
+  const ready = viewHarness({ message: "ready", applied: 60, total: 60, effective: 60 });
   ready.harness.render();
   await settle();
   assert.equal(ready.harness.tone(ready.harness.render()), "success");
 
-  const pending = viewHarness({ message: "pending-restart", effective: 0, total: 60 });
+  const pending = viewHarness({ message: "pending-restart", applied: 60, total: 60, effective: 0 });
   pending.harness.render();
   await settle();
   assert.equal(pending.harness.tone(pending.harness.render()), "warn");
 
-  const unavailable = viewHarness({ message: "state-failed" });
+  const unavailable = viewHarness({ message: "state-failed", applied: 0, total: 0, effective: 0 });
   unavailable.harness.render();
   await settle();
   assert.equal(unavailable.harness.tone(unavailable.harness.render()), "");
+  assert.equal(unavailable.harness.text(unavailable.harness.render()), "状态读取失败");
+  assert.notEqual(unavailable.harness.text(unavailable.harness.render()), "一键破甲 · 0/0");
 });
 
 test("a rejected second run reads as busy, not as a failure", async () => {
-  const { harness } = viewHarness({ message: "inactive", effective: 0, total: 60 }, { ok: false, busy: true, steps: [] });
+  const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 }, { ok: false, busy: true, steps: [] });
   harness.render();
   await settle();
   await harness.button(harness.render()).props.onClick();
   const tree = harness.render();
-  assert.equal(harness.status(tree), "正在执行");
+  assert.equal(harness.text(tree), "正在执行");
   assert.equal(harness.tone(tree), "warn");
-  assert.notEqual(harness.status(tree), "执行失败");
+  assert.notEqual(harness.text(tree), "执行失败");
 });
 
 test("a partial run over a queued swap names the misses and keeps restarting", async () => {
   const { harness } = viewHarness(
-    { message: "pending-restart", effective: 0, total: 60 },
+    { message: "pending-restart", applied: 60, total: 60, effective: 0 },
     { ok: true, partial: true, failed: 2, steps: [], restart: { mode: "queued" } },
   );
   harness.render();
   await settle();
   await harness.button(harness.render()).props.onClick();
   const tree = harness.render();
-  assert.equal(harness.status(tree), "正在重启，2 条锚点未命中；重启后生效");
+  assert.equal(harness.text(tree), "正在重启，2 条锚点未命中；重启后生效");
   assert.equal(harness.tone(tree), "warn");
   assert.equal(harness.button(tree).props.disabled, true);
-  assert.equal(textOf(harness.button(tree)), "重启中…");
+  assert.equal(textOf(harness.button(tree)), "正在重启，2 条锚点未命中；重启后生效");
 });
 
 test("a partial run that needs a manual restart still reports the misses", async () => {
   const { harness } = viewHarness(
-    { message: "inactive", effective: 0, total: 60 },
+    { message: "inactive", applied: 0, total: 60, effective: 0 },
     { ok: true, partial: true, failed: 3, steps: [], restart: { mode: "manual" } },
   );
   harness.render();
   await settle();
   await harness.button(harness.render()).props.onClick();
   const tree = harness.render();
-  assert.match(harness.status(tree), /3 条锚点未命中/);
-  assert.match(harness.status(tree), /重启 DSH 后生效/);
+  assert.match(harness.text(tree), /3 条锚点未命中/);
+  assert.match(harness.text(tree), /重启 DSH 后生效/);
   assert.equal(harness.tone(tree), "warn");
   assert.equal(harness.button(tree).props.disabled, false);
 });
 
 test("a partial run without a restart mode keeps the plain partial text", async () => {
   const { harness } = viewHarness(
-    { message: "inactive", effective: 0, total: 60 },
+    { message: "inactive", applied: 0, total: 60, effective: 0 },
     { ok: true, partial: true, failed: 1, steps: [] },
   );
   harness.render();
   await settle();
   await harness.button(harness.render()).props.onClick();
   const tree = harness.render();
-  assert.equal(harness.status(tree), "完成，1 条锚点未命中");
+  assert.equal(harness.text(tree), "完成，1 条锚点未命中");
   assert.equal(harness.button(tree).props.disabled, false);
 });
 
 test("an answered failure shows the first failing step in the error tone", async () => {
   const { harness } = viewHarness(
-    { message: "inactive", effective: 0, total: 60 },
+    { message: "inactive", applied: 0, total: 60, effective: 0 },
     { ok: false, steps: [{ id: "engine", status: "failed", detail: "引擎缺失" }] },
   );
   harness.render();
   await settle();
   await harness.button(harness.render()).props.onClick();
   const tree = harness.render();
-  assert.equal(harness.status(tree), "引擎缺失");
+  assert.equal(harness.text(tree), "引擎缺失");
   assert.equal(harness.tone(tree), "error");
 });
 
 test("a response that never lands reads as a restart, not as a failure", async () => {
   const harness = setup({
     fetch: async (url) => {
-      if (url === STATE_URL) return { ok: true, json: async () => ({ message: "inactive", effective: 0, total: 60 }) };
+      if (url === STATE_URL) return { ok: true, json: async () => ({ message: "inactive", applied: 0, total: 60, effective: 0 }) };
       throw new TypeError("Failed to fetch");
     },
   });
@@ -402,10 +502,9 @@ test("a response that never lands reads as a restart, not as a failure", async (
   await settle();
   await harness.button(harness.render()).props.onClick();
   const tree = harness.render();
-  assert.equal(harness.status(tree), "正在重启，DSH 重新打开后生效");
+  assert.equal(harness.text(tree), "重启中");
   assert.equal(harness.tone(tree), "warn");
   assert.equal(harness.button(tree).props.disabled, true);
-  assert.equal(textOf(harness.button(tree)), "重启中…");
 });
 
 test("a queued swap ends in the restarting state instead of a stale count", async () => {
@@ -416,7 +515,7 @@ test("a queued swap ends in the restarting state instead of a stale count", asyn
       if (url === STATE_URL) {
         stateCalls += 1;
         if (stateCalls > 1) throw new TypeError("Host is closing");
-        return { ok: true, json: async () => ({ message: "inactive", effective: 0, total: 60 }) };
+        return { ok: true, json: async () => ({ message: "inactive", applied: 0, total: 60, effective: 0 }) };
       }
       activateCalls += 1;
       return { ok: true, json: async () => ({ ok: true, partial: false, failed: 0, steps: [], restart: { mode: "queued" } }) };
@@ -426,15 +525,15 @@ test("a queued swap ends in the restarting state instead of a stale count", asyn
   await settle();
   await harness.button(harness.render()).props.onClick();
   const tree = harness.render();
-  assert.equal(harness.status(tree), "正在重启，DSH 重新打开后生效");
-  assert.notEqual(harness.status(tree), "未生效 0/60");
+  assert.equal(harness.text(tree), "重启中");
+  assert.notEqual(harness.text(tree), "一键破甲 · 0/60");
   assert.equal(harness.tone(tree), "warn");
   assert.equal(stateCalls, 1, "a queued swap does not wait for a reload");
   const button = harness.button(tree);
-  assert.equal(button.props.disabled, true);
+  assert.equal(button.props.disabled, true, "a restarting pill is disabled");
   button.props.onClick();
   await settle();
-  assert.equal(activateCalls, 1, "a restarting button cannot start another run");
+  assert.equal(activateCalls, 1, "a restarting pill cannot start another run");
 });
 
 test("a manual restart keeps its notice when the state cannot be reloaded", async () => {
@@ -444,7 +543,7 @@ test("a manual restart keeps its notice when the state cannot be reloaded", asyn
       if (url === STATE_URL) {
         stateCalls += 1;
         if (stateCalls > 1) throw new TypeError("Host is closing");
-        return { ok: true, json: async () => ({ message: "inactive", effective: 0, total: 60 }) };
+        return { ok: true, json: async () => ({ message: "inactive", applied: 0, total: 60, effective: 0 }) };
       }
       return { ok: true, json: async () => ({ ok: true, partial: false, failed: 0, steps: [], restart: { mode: "manual" } }) };
     },
@@ -453,112 +552,60 @@ test("a manual restart keeps its notice when the state cannot be reloaded", asyn
   await settle();
   await harness.button(harness.render()).props.onClick();
   const tree = harness.render();
-  assert.equal(harness.status(tree), "完成，重启 DSH 后生效");
+  assert.equal(harness.text(tree), "完成，重启 DSH 后生效");
   assert.equal(harness.tone(tree), "warn");
   assert.equal(harness.button(tree).props.disabled, false);
   assert.equal(stateCalls, 2, "a manual restart still refreshes the state once");
 });
 
-test("a run in flight shows the step name the Host publishes", async () => {
-  const harness = setup({
-    fetch: async (url) => {
-      if (url === STATE_URL) {
-        return {
-          ok: true,
-          json: async () => ({ message: "inactive", effective: 0, total: 60, progress: { id: "patches", label: "应用补丁" } }),
-        };
-      }
-      return new Promise(() => {});
-    },
-  });
-  harness.render();
-  await settle();
-  harness.button(harness.render()).props.onClick();
-  await settle();
-  const tree = harness.render();
-  assert.equal(harness.status(tree), "应用补丁");
-  assert.equal(harness.button(tree).props.disabled, true);
-  assert.equal(harness.button(tree).props.title.includes("应用补丁"), true);
-});
-
-test("a run without a published step falls back to the plain running text", async () => {
-  const harness = setup({
-    fetch: async (url) => {
-      if (url === STATE_URL) return { ok: true, json: async () => ({ message: "inactive", effective: 0, total: 60 }) };
-      return new Promise(() => {});
-    },
-  });
-  harness.render();
-  await settle();
-  harness.button(harness.render()).props.onClick();
-  await settle();
-  assert.equal(harness.status(harness.render()), "破甲中…");
-});
-
-test("the running step name follows the UI language", async () => {
-  const harness = setup({
-    lang: "en",
-    fetch: async (url) => {
-      if (url === STATE_URL) {
-        return {
-          ok: true,
-          json: async () => ({ message: "inactive", effective: 0, total: 60, progress: { id: "patches", label: "应用补丁" } }),
-        };
-      }
-      return new Promise(() => {});
-    },
-  });
-  harness.render();
-  await settle();
-  harness.button(harness.render()).props.onClick();
-  await settle();
-  assert.equal(harness.status(harness.render()), "Applying patches");
-});
-
-test("an unknown step id falls back to the label the Host sends", async () => {
-  const harness = setup({
-    fetch: async (url) => {
-      if (url === STATE_URL) {
-        return {
-          ok: true,
-          json: async () => ({ message: "inactive", effective: 0, total: 60, progress: { id: "custom", label: "自定义步" } }),
-        };
-      }
-      return new Promise(() => {});
-    },
-  });
-  harness.render();
-  await settle();
-  harness.button(harness.render()).props.onClick();
-  await settle();
-  assert.equal(harness.status(harness.render()), "自定义步");
-});
-
-test("the button keeps the operating hint in its title and names itself", async () => {
-  const { harness } = viewHarness({ message: "ready", effective: 60, total: 60 });
+test("the pill keeps the operating hint in its title and names itself", async () => {
+  const { harness } = viewHarness({ message: "ready", applied: 60, total: 60, effective: 60 });
   harness.render();
   await settle();
   const tree = harness.render();
   const button = harness.button(tree);
   assert.ok(button.props.title.startsWith("点击后解包宿主、写入全部补丁并换走 app.asar"));
-  assert.match(button.props.title, /web 版需手动重启/);
-  assert.ok(button.props.title.endsWith("\n已生效 60/60"), button.props.title);
-  assert.equal(button.props["aria-label"], "一键破甲：已生效 60/60");
-  const status = harness.statusNode(tree);
-  assert.equal(status.props.role, "status");
-  assert.equal(status.props["aria-live"], "polite");
-  assert.equal(status.children[0].props.className, "dot");
+  assert.match(button.props.title, /桌面版会自动重启，当前会话结束/);
+  assert.ok(button.props.title.endsWith("\n已生效 · 60/60"), button.props.title);
+  assert.equal(button.props["aria-label"], "一键破甲：已生效 · 60/60");
+  const live = findByClass(tree, "tag-text");
+  assert.equal(live.props.role, "status");
+  assert.equal(live.props["aria-live"], "polite");
+  assert.equal(findAll(tree, (node) => node.props?.role === "status").length, 1, "one live region only");
 });
 
-test("status colors come from the Host tokens", () => {
-  const { harness } = viewHarness({ message: "inactive", effective: 0, total: 60 });
+test("the capsule is a fixed pill in the bottom-right corner, colored by tokens", () => {
+  const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
   const css = harness.css(harness.render());
-  assert.match(css, /\.status\[data-tone="success"\]\{color:var\(--dsw-alias-state-success-primary\)\}/);
-  assert.match(css, /\.status\[data-tone="warn"\]\{color:var\(--dsw-alias-state-warn-primary\)\}/);
-  assert.match(css, /\.dot\{width:6px;height:6px;border-radius:50%;background:currentColor/);
+  assert.match(css, /\.dsh-unregulated-tag\{position:fixed;right:24px;bottom:24px/);
+  assert.match(css, /border-radius:999px/);
+  assert.match(css, /padding:6px 12px/);
+  assert.match(css, /font-size:var\(--dsw-font-xxs-12\)/);
+  assert.match(css, /background:var\(--dsw-alias-bg-base\)/);
+  assert.match(css, /border:1px solid var\(--dsw-alias-border-l2\)/);
+  assert.match(css, /box-shadow:var\(--dsw-elevation-panel,0 2px 8px rgba\(0,0,0,\.12\)\)/);
+  assert.match(css, /z-index:30/);
+  assert.match(css, /\.tag-dot\{width:6px;height:6px;border-radius:50%;background:currentColor/);
+  assert.match(css, /\.dsh-unregulated-tag\[data-tone="success"\]\{color:var\(--dsw-alias-state-success-primary\)\}/);
+  assert.match(css, /\.dsh-unregulated-tag\[data-tone="warn"\]\{color:var\(--dsw-alias-state-warn-primary\)\}/);
+  assert.match(css, /\.dsh-unregulated-tag\[data-tone="error"\]\{color:var\(--dsw-alias-state-error-primary\)\}/);
   assert.equal(css.includes("opacity"), false, "the disabled state uses a label token, not opacity");
-  assert.match(css, /button\[disabled\]\{cursor:default;color:var\(--dsw-alias-label-tertiary\)\}/);
+  assert.match(css, /\[disabled\]\{cursor:default;color:var\(--dsw-alias-label-tertiary\)\}/);
   assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, "no hard-coded colors");
+});
+
+test("a click on the pill is disabled while running or restarting", async () => {
+  const { harness } = viewHarness(
+    { message: "inactive", applied: 0, total: 60, effective: 0 },
+    { ok: true, partial: false, failed: 0, steps: [], restart: { mode: "queued" } },
+  );
+  harness.render();
+  await settle();
+  assert.equal(harness.button(harness.render()).props.disabled, false, "an idle pill is clickable");
+  await harness.button(harness.render()).props.onClick();
+  const tree = harness.render();
+  assert.equal(harness.text(tree), "重启中");
+  assert.equal(harness.button(tree).props.disabled, true, "a restarting pill is disabled");
 });
 
 test("the poll never stacks a second state request", async () => {
@@ -581,7 +628,7 @@ test("the poll never stacks a second state request", async () => {
   ticks[0]();
   await settle();
   assert.equal(pending.length, 1, "a poll waits for the previous one to return");
-  pending[0]({ ok: true, json: async () => ({ message: "inactive", effective: 0, total: 60 }) });
+  pending[0]({ ok: true, json: async () => ({ message: "inactive", applied: 0, total: 60, effective: 0 }) });
   await settle();
   ticks[0]();
   assert.equal(pending.length, 2, "the next poll runs once the previous one returned");

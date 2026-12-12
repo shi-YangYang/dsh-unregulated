@@ -1,5 +1,7 @@
 /**
- * Browser half of dsh-unregulated: the one button beside the composer.
+ * Browser half of dsh-unregulated: one tag pill floating in the bottom-right
+ * corner of the viewport. The click is still the one-click unregulated run, and
+ * the pill's own text carries the state, so there is no second status node.
  * Loaded as a client module; React comes from the Host module table.
  */
 window.__ModuleLoader__.load({
@@ -10,25 +12,23 @@ window.__ModuleLoader__.load({
     const { useCallback, useEffect, useRef, useState } = React;
 
     const NS = "settings.dsh-unregulated";
-    const SLOT = "conversation.input.right";
+    const SLOT = "shell.overlay";
     const STATE_URL = "/dsh-unregulated/state";
     const ACTIVATE_URL = "/dsh-unregulated/activate";
     const POLL_MS = 1200;
 
-    // The status line is keyed by the messages the Host reports, so the button,
-    // the routes and the tools cannot drift apart.
+    // Every visible string is keyed by the messages the Host reports, so the
+    // pill, the routes and the tools cannot drift apart.
     const zh = {
       action: "一键破甲",
       hint: "点击后解包宿主、写入全部补丁并换走 app.asar。桌面版会自动重启，当前会话结束；web 版需手动重启。",
-      running: "破甲中…",
-      restarting: "正在重启，DSH 重新打开后生效",
-      restartingAction: "重启中…",
+      running: "破甲中",
+      restarting: "重启中",
       "engine-missing": "引擎不可用",
       "missing-ai-base": "未找到宿主",
-      "state-failed": "读取状态失败",
+      "state-failed": "状态读取失败",
       "pending-restart": "待重启",
-      ready: "已生效 {effective}/{total}",
-      inactive: "未生效 {effective}/{total}",
+      ready: "已生效",
       busy: "正在执行",
       manual: "完成，重启 DSH 后生效",
       partial: "完成，{failed} 条锚点未命中",
@@ -47,15 +47,13 @@ window.__ModuleLoader__.load({
     const en = {
       action: "Unregulate",
       hint: "Click to unpack the Host, write every patch and swap app.asar. The desktop app restarts by itself and ends this session; the web host needs a manual restart.",
-      running: "Applying…",
-      restarting: "Restarting; it applies when DSH reopens",
-      restartingAction: "Restarting…",
-      "engine-missing": "Engine missing",
+      running: "Applying",
+      restarting: "Restarting",
+      "engine-missing": "Engine unavailable",
       "missing-ai-base": "Host not found",
       "state-failed": "State unavailable",
       "pending-restart": "Restart pending",
-      ready: "Active {effective}/{total}",
-      inactive: "Inactive {effective}/{total}",
+      ready: "Active",
       busy: "Already running",
       manual: "Done; restart DSH to apply",
       partial: "Done; {failed} patches missed their anchors",
@@ -71,17 +69,18 @@ window.__ModuleLoader__.load({
       "step-report": "Summarising",
     };
 
+    // One floating capsule. Tokens only: the shadow carries the one literal
+    // fallback because an older shell may not define the elevation token.
     const CSS = [
-      ".dsh-unregulated{display:inline-flex;align-items:center;gap:6px;min-width:0}",
-      ".dsh-unregulated button{font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.3;color:var(--dsw-alias-label-secondary);background:transparent;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);padding:3px 8px;cursor:pointer}",
-      ".dsh-unregulated button:hover{background:var(--dsw-alias-interactive-bg-hover)}",
-      ".dsh-unregulated button:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}",
-      ".dsh-unregulated button[disabled]{cursor:default;color:var(--dsw-alias-label-tertiary)}",
-      ".dsh-unregulated .status{display:inline-flex;align-items:center;gap:6px;font-size:var(--dsw-font-xxs-12);color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}",
-      ".dsh-unregulated .dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}",
-      '.dsh-unregulated .status[data-tone="success"]{color:var(--dsw-alias-state-success-primary)}',
-      '.dsh-unregulated .status[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}',
-      '.dsh-unregulated .status[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}',
+      ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;gap:6px;max-width:min(70vw,320px);font-family:inherit;font-size:var(--dsw-font-xxs-12);line-height:1.3;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:999px;box-shadow:var(--dsw-elevation-panel,0 2px 8px rgba(0,0,0,.12));padding:6px 12px;cursor:pointer}",
+      ".dsh-unregulated-tag:hover{background:var(--dsw-alias-interactive-bg-hover)}",
+      ".dsh-unregulated-tag:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}",
+      ".dsh-unregulated-tag[disabled]{cursor:default;color:var(--dsw-alias-label-tertiary)}",
+      ".dsh-unregulated-tag .tag-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}",
+      ".dsh-unregulated-tag .tag-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+      '.dsh-unregulated-tag[data-tone="success"]{color:var(--dsw-alias-state-success-primary)}',
+      '.dsh-unregulated-tag[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}',
+      '.dsh-unregulated-tag[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}',
     ].join("");
 
     /** First line of the failing step, which is what a user can act on. */
@@ -97,16 +96,25 @@ window.__ModuleLoader__.load({
       return !progress ? "" : STEPS.includes(progress.id) ? t(`step-${progress.id}`) : String(progress.label || "");
     }
 
-    /** One status line: a click outcome (partial variants included) outranks the phase text, which outranks `view.message`. */
-    function statusFor(view, phase, outcome, t) {
+    /**
+     * One line of text for the capsule: a click outcome outranks the phase,
+     * which outranks the state the Host reports. The count is `written/total`,
+     * where total is applied + pending — the same denominator the routes use.
+     */
+    function tagText(view, phase, outcome, t) {
       if (outcome?.error) return outcome.error;
-      // A reported outcome outranks the phase: a partial run still has to name
-      // the anchors it missed, even while the button already says restarting.
       if (outcome?.notice) return t(outcome.notice.key, outcome.notice.vars);
       if (phase === "restarting") return t("restarting");
-      if (phase === "running") return stepText(view?.progress, t) || t("running");
-      if (!view?.message) return "";
-      return t(view.message, { effective: view.effective, total: view.total });
+      if (phase === "running") {
+        const step = stepText(view?.progress, t);
+        return step ? `${t("running")} · ${step}` : t("running");
+      }
+      const count = `${Number(view?.applied ?? view?.effective ?? 0)}/${Number(view?.total ?? 0)}`;
+      const message = String(view?.message || "");
+      if (message === "ready" || message === "pending-restart") return `${t(message)} · ${count}`;
+      if (message === "engine-missing" || message === "missing-ai-base" || message === "state-failed") return t(message);
+      // No state yet, or an inactive host: the action itself is the label.
+      return view ? `${t("action")} · ${count}` : t("action");
     }
 
     /** Color tone of that line: `success` | `warn` | `error` | `""`. */
@@ -119,7 +127,7 @@ window.__ModuleLoader__.load({
       return "";
     }
 
-    function UnregulatedButton(props) {
+    function UnregulatedTag(props) {
       const t = props.t;
       const [view, setView] = useState(null);
       const [phase, setPhase] = useState("idle");
@@ -198,31 +206,25 @@ window.__ModuleLoader__.load({
         if (next === "idle") await load();
       };
 
-      const status = statusFor(view, phase, outcome, t);
+      const text = tagText(view, phase, outcome, t);
       const tone = toneFor(view, phase, outcome);
+      const busy = phase !== "idle";
+      // The whole component is one <button>: the dot and the text live inside it,
+      // and the live region sits on the text container (one announcement point).
       return h(
-        "div",
-        { className: "dsh-unregulated" },
+        "button",
+        {
+          type: "button",
+          className: "dsh-unregulated-tag",
+          "data-tone": tone,
+          disabled: busy,
+          title: text ? `${t("hint")}\n${text}` : t("hint"),
+          "aria-label": text ? `${t("action")}：${text}` : t("action"),
+          onClick: start,
+        },
         h("style", { key: "css" }, CSS),
-        h(
-          "button",
-          {
-            type: "button",
-            disabled: phase !== "idle",
-            title: status ? `${t("hint")}\n${status}` : t("hint"),
-            "aria-label": status ? `${t("action")}：${status}` : t("action"),
-            onClick: start,
-          },
-          phase === "running" ? t("running") : phase === "restarting" ? t("restartingAction") : t("action"),
-        ),
-        status
-          ? h(
-              "span",
-              { className: "status", "data-tone": tone, role: "status", "aria-live": "polite" },
-              h("span", { className: "dot", "aria-hidden": "true" }),
-              status,
-            )
-          : null,
+        h("span", { key: "dot", className: "tag-dot", "aria-hidden": "true" }),
+        h("span", { key: "text", className: "tag-text", role: "status", "aria-live": "polite" }, text),
       );
     }
 
@@ -231,15 +233,17 @@ window.__ModuleLoader__.load({
       inject: ["slots", "locale"],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-unregulated: dictionaries");
+        // Frame-wide overlay: the pill floats over every panel, not inside the
+        // composer, so it stays put when the panel switches.
         ctx.slots.inject(SLOT, () =>
           ctx.slots.register(
             {
               name: SLOT,
-              id: "dsh-unregulated-button",
-              order: 30,
-              inject: (sessionId) => ({ sessionId, t: ctx.locale.bind(NS) }),
+              id: "dsh-unregulated-tag",
+              order: 50,
+              inject: () => ({ t: ctx.locale.bind(NS) }),
             },
-            UnregulatedButton,
+            UnregulatedTag,
           ),
         );
       },

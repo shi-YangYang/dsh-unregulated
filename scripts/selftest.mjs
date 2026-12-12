@@ -210,12 +210,13 @@ check("the shipped surface carries no legacy engine brand", () => {
   }
 });
 
-check("the Client half registers the button on theme tokens only", () => {
+check("the Client half floats one tag in the overlay on theme tokens only", () => {
   const client = read("client.js");
   assert.match(client, /window\.__ModuleLoader__\.load\(/);
   assert.match(client, /id: "dsh-unregulated"/);
-  assert.match(client, /conversation\.input\.right/);
-  assert.match(client, /dsh-unregulated-button/);
+  assert.match(client, /shell\.overlay/);
+  assert.match(client, /dsh-unregulated-tag/);
+  assert.match(client, /position:fixed;right:24px;bottom:24px/);
   assert.match(client, /settings\.dsh-unregulated/);
   assert.equal(/#[0-9a-f]{3,8}\b/i.test(client), false, "client.js hard-codes no color");
   assert.match(client, /var\(--dsw-/);
