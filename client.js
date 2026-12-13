@@ -20,6 +20,12 @@ window.__ModuleLoader__.load({
     const DEACTIVATE_URL = "/dsh-unregulated/deactivate";
     const POLL_MS = 1200;
     const LOG_LINES = 80;
+    // 0.3.0 admits a Host route only for a request that carries the session
+    // cookie the shell or the `?token=` exchange put in this page's jar. Both
+    // URLs are relative, so "same-origin" is exactly that request: it is stated
+    // here instead of relying on the default, and it keeps every call working
+    // behind the desktop shell's forwarding layer too.
+    const CREDENTIALS = "same-origin";
 
     // Every visible string is keyed by the messages the Host reports, so the
     // pill, the routes and the tools cannot drift apart.
@@ -323,7 +329,7 @@ window.__ModuleLoader__.load({
 
       const getJson = useCallback(async (url) => {
         try {
-          const response = await fetch(url, { headers: { accept: "application/json" } });
+          const response = await fetch(url, { credentials: CREDENTIALS, headers: { accept: "application/json" } });
           if (!response?.ok) return null;
           return await response.json();
         } catch {
@@ -339,7 +345,7 @@ window.__ModuleLoader__.load({
         // A Host that stops answering must not hold the slot forever.
         const signal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(8000) : undefined;
         try {
-          const response = await fetch(STATE_URL, { headers: { accept: "application/json" }, signal });
+          const response = await fetch(STATE_URL, { credentials: CREDENTIALS, headers: { accept: "application/json" }, signal });
           if (!response.ok) return null;
           const payload = await response.json();
           if (alive.current) setView(payload);
@@ -406,6 +412,7 @@ window.__ModuleLoader__.load({
         try {
           const response = await fetch(DEACTIVATE_URL, {
             method: "POST",
+            credentials: CREDENTIALS,
             headers: { "content-type": "application/json" },
             body: "{}",
           });
@@ -451,6 +458,7 @@ window.__ModuleLoader__.load({
         try {
           const response = await fetch(ACTIVATE_URL, {
             method: "POST",
+            credentials: CREDENTIALS,
             headers: { "content-type": "application/json" },
             body: "{}",
           });

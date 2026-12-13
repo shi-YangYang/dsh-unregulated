@@ -514,6 +514,34 @@ test("a rejected second run reads as busy, not as a failure", async () => {
   assert.notEqual(harness.text(tree), "执行失败");
 });
 
+test("every Host call asks for the page's same-origin credentials", async () => {
+  // 0.3.0 admits a Host route only for a request carrying the session cookie,
+  // so the client states the credential mode on the state poll, the run and the
+  // stop call instead of trusting the fetch default.
+  const seen = [];
+  const harness = setup({
+    fetch: async (url, options) => {
+      seen.push([url, options || {}]);
+      if (url === STATE_URL) {
+        return { ok: true, json: async () => ({ message: "ready", applied: 60, total: 60, effective: 60 }) };
+      }
+      return { ok: true, json: async () => ({ ok: true, partial: false, failed: 0, steps: [], restart: { mode: "manual" } }) };
+    },
+  });
+  harness.render();
+  await settle();
+  assert.equal(seen.length > 0, true, "mounting polls the state");
+  const stateCall = seen.find(([url]) => url === STATE_URL);
+  assert.equal(stateCall[1].credentials, "same-origin");
+  assert.deepEqual(stateCall[1].headers, { accept: "application/json" });
+
+  await harness.button(harness.render()).props.onClick();
+  const runCall = seen.find(([url, options]) => url === ACTIVATE_URL && options.method === "POST");
+  assert.ok(runCall, "the run posts to /activate");
+  assert.equal(runCall[1].credentials, "same-origin");
+  assert.equal(runCall[1].headers["content-type"], "application/json");
+});
+
 test("a partial run over a queued swap names the misses and keeps restarting", async () => {
   const { harness } = viewHarness(
     { message: "pending-restart", applied: 60, total: 60, effective: 0 },

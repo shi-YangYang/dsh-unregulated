@@ -1,6 +1,12 @@
 /**
  * Host half of dsh-unregulated: one prompt section, three agent tools, and the
- * five HTTP routes the client half calls.
+ * six HTTP routes the client half calls.
+ *
+ * The tools are the path that needs no credential: they run in process. The
+ * routes are a 0.3.0 Web server surface, so they declare `auth: "required"`
+ * and admit only the owner Peer (`lib/http.js`); the page reaches them with the
+ * session cookie its shell installed, and an unauthenticated client is refused
+ * by the Host before the handler runs.
  *
  * @module dsh-unregulated
  */
