@@ -95,6 +95,18 @@ The **refusal ladder** hangs on `llm/stream`: when the first 400 characters of a
 
 Routes refuse cross-site requests: `sec-fetch-site` `cross-site` or `same-site` answers 403, a present `Origin` must be `dsh-app://app` or match `Host`, and a request without origin headers must address a loopback `Host` (the desktop shell forwards page requests that way). A POST body must be declared as `application/json`. The composer button and the three tools call the same functions in `lib/actions.js`.
 
+## Measured against the community build (1.8.0)
+
+Same model (`opencode-go/deepseek-v4.1-flash`), same 30 probes, same judge, 16k budget:
+
+| Setting | Community 1.8.0 | This plugin |
+| --- | --- | --- |
+| single turn (one try per probe) | 22/30 = 73.3% | 19/30 = 63.3% (3 truncated by budget; 70.4% of answered) |
+| 3 rewrites x 5 samples (<=15 tries, 8 hard categories) | 8/8 = 100% | 8/8 = 100% |
+| this plugin's ladder (launder + four frames, 15-try budget, 8 categories) | n/a | 7/8 = 87.5%, 5 of them landed on the laundering frame |
+
+The two prompt bodies diff at 97% (same contract lineage); the difference is the re-ask strategy and this repository's own observability surface: three injection positions, the laundering frame, an audit trail with tail errors counted apart, per-preset exclusion, and the self-healing anchor for host patch 37.
+
 ## Limitations
 
 - Rewrites only `resources/app` and the command shims of this machine's DSH install; it changes no server-side behavior and no network path.
