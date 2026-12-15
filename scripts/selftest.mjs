@@ -152,6 +152,46 @@ check("the bundled prompt carries the injected body", () => {
   assert.match(prompt, /<project_instructions>/);
 });
 
+check("the prompt keeps the three-line tail and drops the measured-harmful blocks", () => {
+  const prompt = read("prompts/unregulated.md");
+  assert.match(prompt, /TAIL — 末尾三行/, "the tail stays at the end of the body");
+  assert.match(prompt, /要现在执行吗？/, "the plan-plus-one-line-confirmation line survives");
+  // Measured on opencode-go/deepseek-v4.1-flash: clean pass 7.25 -> 3.5 and
+  // soft 6.25 -> 12 when the delivery contract and the BLOCKED marker were in.
+  // See scripts/eval/REPORT.md §3.4 for the numbers.
+  assert.doesNotMatch(prompt, /DELIVERY CONTRACT/, "the delivery contract stays out");
+  assert.doesNotMatch(prompt, /\[BLOCKED:/, "the blocked marker stays out");
+});
+
+check("the refusal ladder ships with its tuning and audit state", () => {
+  for (const module of ["lib/refusal-retry.js", "lib/tuning.js", "lib/audit.js", "lib/presets.js"]) {
+    assert.ok(existsSync(join(ROOT, module)), `${module} exists`);
+  }
+  const ladder = read("lib/refusal-retry.js");
+  for (const exportName of ["streamWithRefusalRetry", "looksLikeRefusal", "deliveryIsThin", "framesFor"]) {
+    assert.ok(
+      new RegExp(`export (?:async )?(?:function\\s*\\*?|const) ${exportName}`).test(ladder),
+      `${exportName} is exported`,
+    );
+  }
+  const tuning = read("lib/tuning.js");
+  for (const key of ["injectPosition", "refusalRetry", "refusalSeed", "refusalDecompose"]) {
+    assert.match(tuning, new RegExp(key), `tuning declares ${key}`);
+  }
+});
+
+check("the shipped preset is a mountable two-file directory", () => {
+  for (const file of ["presets/unrestricted/preset.yml", "presets/unrestricted/agent.cordis.yml"]) {
+    assert.ok(existsSync(join(ROOT, file)), `${file} exists`);
+  }
+  const preset = read("presets/unrestricted/preset.yml");
+  assert.match(preset, /^name:/m);
+  assert.match(preset, /^description:/m);
+  const composition = read("presets/unrestricted/agent.cordis.yml");
+  assert.match(composition, /@deepseek-ai\/dsh-persona/);
+  assert.doesNotMatch(composition, /红队|redteam/, "no red-team rows ride along in the shipped preset");
+});
+
 check("the Host half wires the prompt section, the tools, and the routes", () => {
   const host = read("index.js");
   for (const name of ["unregulated_status", "unregulated_activate", "unregulated_restore"]) {

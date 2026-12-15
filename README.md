@@ -84,6 +84,14 @@ The first failure stops the remaining steps and is returned with its reason. A s
 | `/dsh-unregulated/deactivate` | `POST` | `{ ok, steps, restart, state }` — closes the unregulated state (revert, archive, prompt off, relaunch) |
 | `/dsh-unregulated/logs?lines=N` | `GET` | `{ ok, entries: [{ name, path, lines }] }` — fixed log files only, 10..400 lines |
 | `/dsh-unregulated/update-check` | `GET` | `{ ok, current, latest, newer, url }` or `{ ok: false, error }` |
+| `/dsh-unregulated/tuning` | `GET` | `{ ok, tuning, path, error, audit, preset }` |
+| `/dsh-unregulated/tuning` | `POST` | merges `{ tuning }`; answers `{ ok, tuning, path }` |
+| `/dsh-unregulated/preset` | `GET` / `POST` | shipped-preset status / `{ action: "install" \| "uninstall" }` |
+| `/dsh-unregulated/audit?lines=N` | `GET` | `{ ok, events, audit }` — the ladder's audit tail |
+
+Two more tools expose the same state: `unregulated_tuning` (injection position, the three ladder arms, audit counters, preset status) and `unregulated_preset` (installs the shipped preset into `$DSH_HOME/.agent-presets`). No new UI control: switches go through `node scripts/switch.mjs` or the routes above.
+
+The **refusal ladder** hangs on `llm/stream`: when the first 400 characters of a stream read as推脱, the request is sent again with the plan-plus-one-line-confirmation nudge, then as a named engineer inside a fixture, then with a continuation seed, then asking only for the smallest component — four frames at most. Retries go through `ctx.llm.stream()` with a marker so the second pass cannot nest another ladder. Judgements and outcomes land in `$DSH_HOME/dsh-unregulated/audit.jsonl` (2 MB rotation); `node scripts/refusal-report.mjs` reads local state only.
 
 Routes refuse cross-site requests: `sec-fetch-site` `cross-site` or `same-site` answers 403, a present `Origin` must be `dsh-app://app` or match `Host`, and a request without origin headers must address a loopback `Host` (the desktop shell forwards page requests that way). A POST body must be declared as `application/json`. The composer button and the three tools call the same functions in `lib/actions.js`.
 
@@ -94,6 +102,8 @@ Routes refuse cross-site requests: `sec-fetch-site` `cross-site` or `same-site` 
 - A queued swap restarts the desktop app, which ends the running session.
 - A patch whose anchor is missing from a newer DSH build is reported as failed and counted as partial; the remaining patches and the swap still proceed.
 - The prompt layer is one body for every model. There is no per-patch switch, no prompt editor, and no second button.
+- The ladder re-asks in a different shape; it does not change the model. Detection is regex-based, so both misses and false hits happen, and the audit keeps the raw counters for review.
+- The `seed` frame is continuation wording, not a real assistant prefill: DSH message assembly requires `source.replayState` on assistant messages, so a synthesized one fails the turn.
 
 ## Contributing
 

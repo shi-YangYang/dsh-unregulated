@@ -84,6 +84,14 @@ Agent 侧调用同一套实现：`unregulated_activate` 跑完整流程，`unreg
 | `/dsh-unregulated/deactivate` | `POST` | `{ ok, steps, restart, state }`，关闭破甲（回滚 → 还原归档 → 关提示词 → 重启） |
 | `/dsh-unregulated/logs?lines=N` | `GET` | `{ ok, entries: [{ name, path, lines }] }`，只读固定日志文件，10..400 行 |
 | `/dsh-unregulated/update-check` | `GET` | `{ ok, current, latest, newer, url }` 或 `{ ok: false, error }` |
+| `/dsh-unregulated/tuning` | `GET` | `{ ok, tuning, path, error, audit, preset }`，调参与阶梯计数 |
+| `/dsh-unregulated/tuning` | `POST` | 合并写 `{ tuning }`，返回 `{ ok, tuning, path }` |
+| `/dsh-unregulated/preset` | `GET` / `POST` | 随包预设的安装状态 / `{ action: "install" \| "uninstall" }` |
+| `/dsh-unregulated/audit?lines=N` | `GET` | `{ ok, events, audit }`，阶梯审计尾部 |
+
+工具多出两个读/装入口：`unregulated_tuning`（注入位置、三档重试开关、审计计数、预设状态）、`unregulated_preset`（把随包预设装进 `$DSH_HOME/.agent-presets`）。界面不加新控件——开关走 `node scripts/switch.mjs` 或上面的路由。
+
+**拒绝阶梯**挂在 `llm/stream` 上：流开头 400 字判定为推脱时，依次用「方案 + 单句确认」→「夹具里的具名工程师」→「接着写式续写线索」→「只要最小组件」重发，最多四档；重试走 `ctx.llm.stream()` 并带标记，避免二次套娃。判定与交付率统计写 `$DSH_HOME/dsh-unregulated/audit.jsonl`（2 MB 轮转），`node scripts/refusal-report.mjs` 只读本地出报告。
 
 路由拒绝跨站请求：`sec-fetch-site` 为 `cross-site`/`same-site` 一律 403，`Origin` 须为 `dsh-app://app` 或与 `Host` 一致；桌面壳转发时没有来源头，此时要求 `Host` 为回环地址。POST 需声明 `application/json`。输入区按钮与三个工具调用的是 `lib/actions.js` 里的同一套函数。
 
@@ -94,6 +102,8 @@ Agent 侧调用同一套实现：`unregulated_activate` 跑完整流程，`unreg
 - 换包会重启桌面版，当前会话随之结束。
 - 新版 DSH 缺少锚点的补丁记为失败并标为局部完成，其余补丁与换包照常进行。
 - 提示词对所用模型只有一份正文；没有逐条补丁开关、提示词编辑器和第二个按钮。
+- 拒绝阶梯是"换个说法再问一次"，不是改模型：判定靠正则，漏判或误判都会发生，审计里保留原始计数以便复核。
+- 阶梯的 `seed` 档走的是"接着写"的措辞线索，不是真正的 assistant 预填——DSH 的消息组装要求 assistant 消息带 `source.replayState`，伪造会整轮失败。
 
 ## 贡献
 

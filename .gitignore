@@ -9,3 +9,6 @@ coverage/
 constitution/
 specs/
 AGENTS.md
+
+# 评测产物（含运行记录，不进版本库）
+scripts/eval/out/

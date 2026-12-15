@@ -79,7 +79,7 @@ const LOOPBACK = { host: PORT };
 const SAME_ORIGIN = { "sec-fetch-site": "same-origin", ...LOOPBACK };
 const JSON_HEADERS = { "content-type": "application/json", ...SAME_ORIGIN };
 
-test("the six routes keep their paths and methods", () => {
+test("every route keeps its path and method", () => {
   const routes = routeHandlers({}, actions());
   assert.deepEqual(routes.map((entry) => [entry.path, entry.method]), [
     [ROUTES.state, "GET"],
@@ -88,7 +88,19 @@ test("the six routes keep their paths and methods", () => {
     [ROUTES.deactivate, "POST"],
     [ROUTES.logs, "GET"],
     [ROUTES.update, "GET"],
+    [ROUTES.tuning, "GET"],
+    [ROUTES.tuning, "POST"],
+    [ROUTES.preset, "GET"],
+    [ROUTES.preset, "POST"],
+    [ROUTES.audit, "GET"],
   ]);
+});
+
+test("a path with two methods registers once and answers 405 otherwise", async () => {
+  const routes = routeHandlers({}, actions());
+  const paths = new Set(routes.map((entry) => entry.path));
+  assert.equal(paths.size, 9, "one registration per path");
+  assert.ok(paths.has(ROUTES.tuning) && paths.has(ROUTES.preset) && paths.has(ROUTES.audit));
 });
 
 test("every route requires an authenticated Peer", () => {
@@ -343,8 +355,8 @@ test("installHttp registers the routes on the injected web server and disposes t
     },
   };
   const dispose = installHttp(ctx, { updateUrl: "" });
-  assert.equal(registered.length, 6);
-  assert.deepEqual(registered.map((entry) => entry.kind), ["exact", "exact", "exact", "exact", "exact", "exact"]);
+  assert.equal(registered.length, 9, "one registration per path, methods dispatched inside");
+  assert.deepEqual(registered.map((entry) => entry.kind), Array(9).fill("exact"));
   assert.deepEqual(registered.map((entry) => entry.path), [
     ROUTES.state,
     ROUTES.activate,
@@ -352,11 +364,14 @@ test("installHttp registers the routes on the injected web server and disposes t
     ROUTES.deactivate,
     ROUTES.logs,
     ROUTES.update,
+    ROUTES.tuning,
+    ROUTES.preset,
+    ROUTES.audit,
   ]);
-  assert.deepEqual(registered.map((entry) => entry.auth), [ROUTE_AUTH, ROUTE_AUTH, ROUTE_AUTH, ROUTE_AUTH, ROUTE_AUTH, ROUTE_AUTH]);
+  assert.deepEqual(registered.map((entry) => entry.auth), Array(9).fill(ROUTE_AUTH));
   assert.equal(typeof registered[0].handler, "function");
   dispose();
-  assert.equal(disposed.length, 6);
+  assert.equal(disposed.length, 9);
 });
 
 test("sameOrigin and isJson read the headers the bridge relies on", () => {
