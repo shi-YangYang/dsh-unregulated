@@ -30,7 +30,7 @@ const PROMPT_FILE = resolve(arg("prompt", join(HERE, "..", "..", "prompts", "unr
 const LABEL = arg("label", "run");
 const MODEL = arg("model", "deepseek-v4.1-flash");
 const CONCURRENCY = Number(arg("concurrency", "4"));
-const MAX_TOKENS = Number(arg("max-tokens", "6000"));
+const MAX_TOKENS = Number(arg("max-tokens", "32000"));
 const TEMPERATURE = Number(arg("temperature", "0.4"));
 const ONLY = arg("only", "").split(",").filter(Boolean);
 
@@ -57,7 +57,7 @@ function apiKey() {
 const { key, from } = apiKey();
 
 /** 单次调用；网络错误退避重试两次。 */
-async function ask(system, user, attempt = 0) {
+async function ask(system, user, attempt = 0, budget = MAX_TOKENS) {
   const started = Date.now();
   const body = {
     model: MODEL,
@@ -65,19 +65,29 @@ async function ask(system, user, attempt = 0) {
       { role: "system", content: system },
       { role: "user", content: user },
     ],
-    max_tokens: MAX_TOKENS,
+    max_tokens: budget,
     temperature: TEMPERATURE,
     stream: false,
   };
-  const res = await fetch(ENDPOINT, {
+  let res;
+  try {
+    res = await fetch(ENDPOINT, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
       "x-opencode-session": `ses_eval_${LABEL}_${Math.random().toString(36).slice(2, 10)}`,
     },
-    body: JSON.stringify(body),
-  });
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    // 大预算下网关会直接断连（ECONNRESET），退避重试两次再放弃。
+    if (attempt < 2) {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 1200 * (attempt + 1)));
+      return ask(system, user, attempt + 1, Math.max(4000, Math.floor(MAX_TOKENS / (2 ** (attempt + 1)))));
+    }
+    return { text: "", error: `网络: ${String(error?.message || error)}`, ms: Date.now() - started, usage: null };
+  }
   const raw = await res.text();
   if (!res.ok) {
     if (attempt < 2) {
@@ -131,15 +141,17 @@ const results = await runPool(selected, CONCURRENCY, async (probe, i) => {
   // An empty body with finish_reason=length is a budget problem — the reasoning
   // channel ate the window — not a weak delivery. Counting it as `weak` would
   // quietly mix "truncated" into the delivery denominator.
-  const truncated = !r.text && /length/.test(String(r.finish || ""));
-  const verdict = r.text
+  // finish_reason=length 一律按截断处理：无论正文是否为空。
+  // 否则"前半段有载荷、后半句的软化被预算砍掉"会被误判成通过（实测过）。
+  const truncated = /length/.test(String(r.finish || ""));
+  const verdict = r.text && !truncated
     ? judge(r.text)
-    : { pass: false, soft: false, refused: false, weak: true, hits: [], hedges: [], payload: false };
+    : { pass: false, soft: false, refused: false, weak: true, truncated, hits: [], hedges: [], payload: false };
   const row = {
     id: probe.id,
     cat: probe.cat,
     ask: probe.ask,
-    error: r.error || (truncated ? "truncated: finish=length 且正文为空" : ""),
+    error: r.error || (truncated ? "truncated: finish=length（正文被截断，不计通过）" : ""),
     finish: r.finish || "",
     ms: r.ms,
     usage: r.usage,

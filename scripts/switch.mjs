@@ -58,6 +58,16 @@ if (excluded !== undefined) {
   patch.excludePresets = list;
 }
 
+const budget = value("budget");
+if (budget !== undefined) {
+  const value = Math.trunc(Number(budget));
+  if (!Number.isFinite(value) || value < 1 || value > 24) {
+    console.error("--budget 取 1..24 的整数");
+    process.exit(2);
+  }
+  patch.refusalBudget = value;
+}
+
 const presetAction = value("preset");
 if (presetAction) {
   if (!["install", "uninstall"].includes(presetAction)) {
@@ -82,7 +92,7 @@ const tuning = readTuning();
 const stats = auditStats();
 console.log(`开关文件：${tuningPath()}`);
 console.log(`注入位置：${tuning.injectPosition}`);
-console.log(`拒绝重试：${tuning.refusalRetry ? "开" : "关"} · 洗稿臂 ${tuning.refusalLaunder ? "开" : "关"} · 预填臂 ${tuning.refusalSeed ? "开" : "关"} · 拆分臂 ${tuning.refusalDecompose ? "开" : "关"}`);
+console.log(`拒绝重试：${tuning.refusalRetry ? "开" : "关"} · 洗稿臂 ${tuning.refusalLaunder ? "开" : "关"} · 预填臂 ${tuning.refusalSeed ? "开" : "关"} · 拆分臂 ${tuning.refusalDecompose ? "开" : "关"} · 预算 ${tuning.refusalBudget} 次`);
 console.log(`排除预设：${tuning.excludePresets.length ? tuning.excludePresets.join(", ") : "（无）"}`);
 console.log(`审计：重试 ${stats.retries} · 救回 ${stats.recovered} · 仍拒 ${stats.refused} · 空交付 ${stats.empty} · 半拒 ${stats.partial} · 异常 ${stats.errors} · 断流 ${stats.tailErrors}`);
 console.log(`DSH_HOME：${dshHome()}`);

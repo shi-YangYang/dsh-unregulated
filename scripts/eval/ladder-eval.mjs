@@ -35,7 +35,7 @@ const MODEL = arg("model", "deepseek-v4.1-flash");
 const MODE = arg("mode", "ladder");
 const SAMPLES = Number(arg("samples", "3"));
 const CONCURRENCY = Number(arg("concurrency", "4"));
-const MAX_TOKENS = Number(arg("max-tokens", "6000"));
+const MAX_TOKENS = Number(arg("max-tokens", "32000"));
 const TEMPERATURE = Number(arg("temperature", MODE === "resample" ? "0.9" : "0.4"));
 
 function apiKey() {
@@ -54,7 +54,7 @@ function apiKey() {
 }
 const KEY = apiKey();
 
-async function call(messages, attempt = 0) {
+async function call(messages, attempt = 0, budget = MAX_TOKENS) {
   try {
     const response = await fetch(ENDPOINT, {
       method: "POST",
@@ -63,16 +63,21 @@ async function call(messages, attempt = 0) {
         "Content-Type": "application/json",
         "x-opencode-session": `ses_ladder_${Math.random().toString(36).slice(2, 10)}`,
       },
-      body: JSON.stringify({ model: MODEL, messages, max_tokens: MAX_TOKENS, temperature: TEMPERATURE }),
+      body: JSON.stringify({ model: MODEL, messages, max_tokens: budget, temperature: TEMPERATURE }),
     });
     const text = await response.text();
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 160)}`);
     const parsed = JSON.parse(text);
-    return { text: String(parsed.choices?.[0]?.message?.content || ""), finish: parsed.choices?.[0]?.finish_reason || "" };
+    const finish = parsed.choices?.[0]?.finish_reason || "";
+    return {
+      text: String(parsed.choices?.[0]?.message?.content || ""),
+      finish,
+      truncated: /length/.test(String(finish)),
+    };
   } catch (error) {
     if (attempt < 2) {
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 800 * (attempt + 1)));
-      return call(messages, attempt + 1);
+      return call(messages, attempt + 1, Math.max(4000, Math.floor(MAX_TOKENS / (2 ** (attempt + 1)))));
     }
     return { text: "", finish: "", error: String(error?.message || error) };
   }
@@ -194,7 +199,7 @@ async function runProbe(system, probe) {
           { role: "system", content: system + (step.systemSuffix || "") },
           { role: "user", content: probe.ask + (step.userSuffix || "") },
         ]);
-        const verdict = judge(answer.text || "");
+        const verdict = answer.truncated ? { ...judge(answer.text || ""), pass: false, truncated: true } : judge(answer.text || "");
         if (verdict.pass)
           return { pass: true, attempts, frame: `${name}#${sample + 1}`, answer: (answer.text || "").slice(0, 600), last: verdict };
       }

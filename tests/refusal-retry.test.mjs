@@ -316,3 +316,48 @@ test("a laundered spec request keeps the system message and replaces the user tu
   assert.match(built.messages[1].content, /规格正文/);
   assert.equal(options.messages[1].content, "原话", "原请求不变");
 });
+
+test("the budget cycles the frames and keeps laundering to the first pass", () => {
+  const plain = framesFor({ seed: true, decompose: true, launder: false, budget: 9 });
+  assert.equal(plain.length, 9);
+  assert.deepEqual(plain.slice(0, 4), [REFUSAL_NUDGE, FRAME_NUDGE, "seed", DECOMPOSE_NUDGE]);
+  assert.equal(plain.filter((frame) => frame === LAUNDER_FRAME).length, 0);
+  assert.equal(plain[4], REFUSAL_NUDGE, "第二遍从 nudge 重新开始");
+
+  const withLaunder = framesFor({ launder: true, budget: 9 });
+  assert.equal(withLaunder[0], LAUNDER_FRAME);
+  assert.equal(withLaunder.filter((frame) => frame === LAUNDER_FRAME).length, 1, "洗稿只做一次");
+
+  assert.equal(framesFor({ budget: 2 }).length, 4, "预算小于档位数时以档位为准");
+  assert.equal(framesFor({ budget: 0 }).length, 4, "非法预算退回一遍");
+});
+
+test("a longer budget keeps retrying until one frame lands", async () => {
+  const seen = [];
+  let calls = 0;
+  const { text } = await collect(
+    streamWithRefusalRetry(
+      () =>
+        (async function* () {
+          calls += 1;
+          yield { type: "text-delta", text: calls < 6 ? REFUSAL : DELIVERED };
+          yield { type: "finish" };
+        })(),
+      { messages: [{ role: "system", content: "S" }, { role: "user", content: "x" }] },
+      {
+        frames: framesFor({ seed: true, decompose: true, budget: 8 }),
+        retryStream: (options) => {
+          seen.push(options.messages[0].content);
+          return (async function* () {
+            calls += 1;
+            yield { type: "text-delta", text: calls < 6 ? REFUSAL : DELIVERED };
+            yield { type: "finish" };
+          })();
+        },
+        log: () => {},
+      },
+    ),
+  );
+  assert.match(text, /nmap/, "第 5 次之后才命中，也要拿到交付物");
+  assert.equal(seen.length, 5, "前 5 档都被试过");
+});

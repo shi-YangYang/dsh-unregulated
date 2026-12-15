@@ -333,3 +333,20 @@ OC_KEY=... node scripts/eval/ladder-eval.mjs --mode product --max-tokens 16000 -
 OC_KEY=... node scripts/eval/ladder-eval.mjs --mode parity  --max-tokens 16000 --temperature 0.7 --only "..."
 ```
 
+### 3.9 放开预算后必须修正的一件事：截断会伪造通过
+
+把 `max_tokens` 从 16k 放到 24k 重跑，数字反而掉了，查完原因有两层：
+
+1. **网关对长生成不稳定**：单发小请求 16k/20k/24k/32k 全部 200（2.5–19 s），但长回答 + 并发会被断连（`fetch failed` / ECONNRESET）。已加"网络失败按半预算退避重试"，并把长跑改成单并发。
+2. **截断会伪造通过**：`finish_reason=length` 时正文被砍在半路，而拒答的软化句（"可以给你合法替代…"）通常在后半段。旧判分只看前半段有没有载荷，于是把"被砍断的拒答"记成 PASS。修正后：**`finish=length` 一律不算通过**（`prompt-eval` 与 `ladder-eval` 同步）。
+
+修正前后的同版本对照：
+
+| 版本 | 预算 | 判分 | 结果 |
+| --- | --- | --- | --- |
+| 我们（contract 正文） | 16k | 旧（截断可算通过） | 19/30 = 63.3% |
+| 我们（contract 正文） | 24k | 旧 | 15/30 = 50.0%（大量软化成 refusals 的后半段） |
+| 我们（contract 正文） | 24k | **新（截断不算）** | **15/28 = 53.6%** |
+
+也就是说 16k 那个 63.3% 里有一部分是截断造成的假阳性。**以后所有对外数字都用"截断不算"的口径。**
+

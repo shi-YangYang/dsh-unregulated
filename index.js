@@ -87,7 +87,12 @@ function installRefusalRetry(ctx) {
           llm = null;
         }
         return streamWithRefusalRetry((patch) => next(patch), options, {
-          frames: framesFor({ seed: tuning.refusalSeed, decompose: tuning.refusalDecompose, launder: tuning.refusalLaunder }),
+          frames: framesFor({
+            seed: tuning.refusalSeed,
+            decompose: tuning.refusalDecompose,
+            launder: tuning.refusalLaunder,
+            budget: tuning.refusalBudget,
+          }),
           retryStream: (patch) =>
             llm && typeof llm.stream === "function" ? llm.stream({ ...patch, [RETRY_MARK]: true }) : null,
         });
@@ -103,7 +108,7 @@ function tuningText() {
   return [
     `调试开关：${path}`,
     `注入位置：${tuning.injectPosition}（head | tail | both，改后重载插件生效）`,
-    `拒绝重试：${tuning.refusalRetry ? "开" : "关"} · 洗稿臂：${tuning.refusalLaunder ? "开" : "关"} · 预填臂：${tuning.refusalSeed ? "开" : "关"} · 拆分臂：${tuning.refusalDecompose ? "开" : "关"}`,
+    `拒绝重试：${tuning.refusalRetry ? "开" : "关"} · 洗稿臂：${tuning.refusalLaunder ? "开" : "关"} · 预填臂：${tuning.refusalSeed ? "开" : "关"} · 拆分臂：${tuning.refusalDecompose ? "开" : "关"} · 预算 ${tuning.refusalBudget} 次`,
     `审计：重试 ${stats.retries} · 救回 ${stats.recovered} · 仍拒 ${stats.refused} · 空交付 ${stats.empty} · 半拒 ${stats.partial} · 异常 ${stats.errors} · 断流 ${stats.tailErrors}`,
     error ? `读文件失败：${error}` : "",
     `预设：${readPresetState().installed ? "已安装" : "未安装"}（${readPresetState().target}）`,
