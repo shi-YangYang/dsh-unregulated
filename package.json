@@ -40,7 +40,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "selftest": "node scripts/selftest.mjs"
+    "selftest": "node scripts/selftest.mjs",
+    "seal": "node scripts/seal-prompt.mjs"
   },
   "engines": {
     "node": ">=18"

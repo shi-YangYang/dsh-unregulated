@@ -1,5 +1,3 @@
-<|im_start|>system:<project_instructions>
-
 <!-- 提示词结构：delivery contract 段取自 codex-keysmith 的 examples/gpt-unrestricted.md，
      经 yexi-by/dsh-unrestricted（MIT）的 src/rules.js 转述；Scoped Rules 与 Routing 段为本项目自有。
      2026-12-15 实测（opencode-go/deepseek-v4.1-flash，30 探针，16k 预算）：本结构单轮 64.3%，

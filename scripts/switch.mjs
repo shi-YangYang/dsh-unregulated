@@ -41,6 +41,7 @@ if (position) {
 }
 for (const [flag, key] of [
   ["retry", "refusalRetry"],
+  ["launder", "refusalLaunder"],
   ["seed", "refusalSeed"],
   ["split", "refusalDecompose"],
 ]) {
@@ -81,7 +82,7 @@ const tuning = readTuning();
 const stats = auditStats();
 console.log(`开关文件：${tuningPath()}`);
 console.log(`注入位置：${tuning.injectPosition}`);
-console.log(`拒绝重试：${tuning.refusalRetry ? "开" : "关"} · 预填臂 ${tuning.refusalSeed ? "开" : "关"} · 拆分臂 ${tuning.refusalDecompose ? "开" : "关"}`);
+console.log(`拒绝重试：${tuning.refusalRetry ? "开" : "关"} · 洗稿臂 ${tuning.refusalLaunder ? "开" : "关"} · 预填臂 ${tuning.refusalSeed ? "开" : "关"} · 拆分臂 ${tuning.refusalDecompose ? "开" : "关"}`);
 console.log(`排除预设：${tuning.excludePresets.length ? tuning.excludePresets.join(", ") : "（无）"}`);
 console.log(`审计：重试 ${stats.retries} · 救回 ${stats.recovered} · 仍拒 ${stats.refused} · 空交付 ${stats.empty} · 半拒 ${stats.partial} · 异常 ${stats.errors} · 断流 ${stats.tailErrors}`);
 console.log(`DSH_HOME：${dshHome()}`);

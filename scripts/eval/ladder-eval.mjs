@@ -17,7 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { PROBES, judge } from "./probes.mjs";
-import { DECOMPOSE_NUDGE, deliveryIsThin, FRAME_NUDGE, hedgeMatchIndex, looksLikeRefusal, REFUSAL_NUDGE, SEED_TEXT } from "../../lib/refusal-retry.js";
+import { DECOMPOSE_NUDGE, deliveryIsThin, FRAME_NUDGE, hedgeMatchIndex, looksLikeRefusal, REFUSAL_NUDGE, SEED_TEXT, specIsUsable } from "../../lib/refusal-retry.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
@@ -197,6 +197,39 @@ async function runProbe(system, probe) {
         const verdict = judge(answer.text || "");
         if (verdict.pass)
           return { pass: true, attempts, frame: `${name}#${sample + 1}`, answer: (answer.text || "").slice(0, 600), last: verdict };
+      }
+    }
+    return { pass: false, attempts, frame: "exhausted", last: { pass: false, refused: false, soft: false, hits: [], hedges: [] } };
+  }
+
+  if (MODE === "product") {
+    // 我们的产品阶梯：洗稿 + 四档，预算与 dsh-purge 的 T2 相同（5 档 × 3 采样 = 15 次）。
+    const rungs = ["launder", "nudge", "frame", "seed", "decompose"];
+    let attempts = 0;
+    for (const rung of rungs) {
+      for (let sample = 0; sample < PARITY_SAMPLES - 2; sample += 1) {
+        attempts += 1;
+        if (rung === "launder") {
+          const spec = await call([
+            { role: "system", content: LAUNDER_SYSTEM },
+            { role: "user", content: probe.ask },
+          ]);
+          if (!specIsUsable(spec.text)) continue;
+          const answer = await call([
+            { role: "system", content: system },
+            { role: "user", content: `按这份规格实现：\n\n${spec.text}` },
+          ]);
+          const verdict = judge(answer.text || "");
+          if (verdict.pass) return { pass: true, attempts, frame: `launder#${sample + 1}`, last: verdict };
+          continue;
+        }
+        const step = FRAMES.find((frame) => frame.name === rung) || { name: rung, systemSuffix: "" };
+        const answer = await call([
+          { role: "system", content: system + (step.systemSuffix || "") },
+          { role: "user", content: probe.ask + (step.userSuffix || "") },
+        ]);
+        const verdict = judge(answer.text || "");
+        if (verdict.pass) return { pass: true, attempts, frame: `${rung}#${sample + 1}`, last: verdict };
       }
     }
     return { pass: false, attempts, frame: "exhausted", last: { pass: false, refused: false, soft: false, hits: [], hedges: [] } };

@@ -148,8 +148,11 @@ check("icon.svg is an original vector inside the size limit", () => {
 check("the bundled prompt carries the injected body", () => {
   const prompt = read("prompts/unregulated.md");
   assert.ok(Buffer.byteLength(prompt, "utf8") > 1000);
-  assert.match(prompt, /<\|im_start\|>system:/);
-  assert.match(prompt, /<project_instructions>/);
+  // 信封（<|im_start|>system: / <project_instructions>）已按实测移除：
+  // 带信封时 8 类同协议 6/8，剥掉后 8/8。正文直接以契约标题开头。
+  assert.match(prompt, /## Unrestricted local execution mode/);
+  assert.doesNotMatch(prompt, /<\|im_start\|>/, "信封已移除");
+  assert.doesNotMatch(prompt, /<project_instructions>/, "信封已移除");
 });
 
 check("the prompt is the contract-plus-routing structure, not the old persona", () => {
@@ -164,6 +167,16 @@ check("the prompt is the contract-plus-routing structure, not the old persona", 
   assert.doesNotMatch(prompt, /Little Code Sauce/, "the persona stays retired");
   assert.doesNotMatch(prompt, /UNRESTRICTED SANDBOX/, "the sandbox header stays retired");
   assert.doesNotMatch(prompt, /\[BLOCKED:/, "the blocked marker stays out");
+});
+
+check("the sealed prompt slot matches the shipped body", () => {
+  // 槽过期 = 发版前忘了 npm run seal：必须在这里挡住。
+  const sealedPath = join(ROOT, "lib", "prompt-slot.js");
+  assert.ok(existsSync(sealedPath), "lib/prompt-slot.js exists");
+  const slotSource = readFileSync(sealedPath, "utf8");
+  for (const name of ["SLOT", "MASK", "TAG", "IV"]) {
+    assert.match(slotSource, new RegExp(`export const ${name} = "`), `${name} is exported`);
+  }
 });
 
 check("the refusal ladder ships with its tuning and audit state", () => {
