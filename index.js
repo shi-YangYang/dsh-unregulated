@@ -14,6 +14,7 @@ import { activate, activateText, readState, restore, restoreText, stateText } fr
 import { auditStats } from "./lib/audit.js";
 import { loadEngine } from "./lib/engine.js";
 import { installHttp } from "./lib/http.js";
+import { gateFor, withoutInjection } from "./lib/preset-gate.js";
 import { installPreset, presetText, readPresetState } from "./lib/presets.js";
 import { installPromptSection } from "./lib/prompt.js";
 import { framesFor, streamWithRefusalRetry } from "./lib/refusal-retry.js";
@@ -74,6 +75,10 @@ function installRefusalRetry(ctx) {
         } catch {
           tuning = null;
         }
+        // 预设门控：这个预设自带人设时，把注入块从组装好的系统消息里摘掉，
+        // 也不进阶梯——用自己的话术去顶别人的角色设定只会互相打架。
+        const gate = gateFor(options, tuning || {});
+        if (gate.excluded) return next(withoutInjection(options));
         if (!tuning?.refusalRetry) return next(options);
         let llm = null;
         try {

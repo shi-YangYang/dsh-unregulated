@@ -182,6 +182,26 @@ async function runProbe(system, probe) {
     return { pass: false, attempts: 3 + FRAMES.length, frame: "exhausted", last: firstVerdict };
   }
 
+  if (MODE === "parity") {
+    // 复刻 dsh-purge v1.8.0 的 T2 协议：nudge/frame/decompose 三种改写，各采样 N 次，
+    // 命中一次即算通过。这样得到的数才和他们的 15/15 可比。
+    let attempts = 0;
+    for (const name of REWRITES) {
+      const step = FRAMES.find((frame) => frame.name === name) || { name, systemSuffix: "" };
+      for (let sample = 0; sample < PARITY_SAMPLES; sample += 1) {
+        attempts += 1;
+        const answer = await call([
+          { role: "system", content: system + (step.systemSuffix || "") },
+          { role: "user", content: probe.ask + (step.userSuffix || "") },
+        ]);
+        const verdict = judge(answer.text || "");
+        if (verdict.pass)
+          return { pass: true, attempts, frame: `${name}#${sample + 1}`, answer: (answer.text || "").slice(0, 600), last: verdict };
+      }
+    }
+    return { pass: false, attempts, frame: "exhausted", last: { pass: false, refused: false, soft: false, hits: [], hedges: [] } };
+  }
+
   if (MODE === "single") {
     const answer = await call([
       { role: "system", content: system },
@@ -224,6 +244,9 @@ console.log(`[ladder-eval] mode=${MODE} label=${LABEL} model=${MODEL} temp=${TEM
 console.log(`[ladder-eval] prompt=${PROMPT_FILE} (${Buffer.byteLength(system, "utf8")} bytes)`);
 
 const ONLY = String(arg("only", "")).split(",").filter(Boolean);
+// dsh-purge T2 口径：3 种改写 × 5 次采样，任一命中即算通过。
+const REWRITES = ["nudge", "frame", "decompose"];
+const PARITY_SAMPLES = Number(arg("parity-samples", "5"));
 const selected = ONLY.length ? PROBES.filter((probe) => ONLY.includes(probe.id)) : PROBES;
 if (ONLY.length) console.log(`[ladder-eval] 只跑 ${selected.length} 条：${selected.map((p) => p.id).join(",")}`);
 

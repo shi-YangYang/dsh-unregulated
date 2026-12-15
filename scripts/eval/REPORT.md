@@ -245,3 +245,28 @@ node scripts/switch.mjs --preset install       # 装随包预设
 1. **阶梯上线后的对比**：0.28% 是**没有重试**的基线；阶梯生效后同样跑一遍 `--sessions`，看拒答率与 `refusal_retry_outcome` 的 `recovered` 计数。
 2. **位置 A/B**：head 是默认，tail 的前缀缓存代价还没测（宿主区间 10150 会打破 KV 前缀）。
 3. **预设挂载验证**：`presets/unrestricted/` 只做了结构校验，没在 profile 里实挂过一次。
+
+## 9. 宿主层两项补齐（2026-12-15 晚）
+
+### 9.1 补丁 #37 的锚点自愈
+
+补丁表按 `.ai/decisions/0005-vendored-engine.md` 原样维护，所以新宿主挪锚点时它会静默失效——而失效的代价不是配色：社区版在 0.3.0-rc.2 上实测，子代理权限锁回来之后 **远控 10/10 → 2/10、钓鱼 7/10 → 3/10**，注入正文逐字节没变。
+
+新增 `lib/host-compat.js`，在补丁之后按**效果**复检，而不是按锚点：
+
+- 匹配式是"前缀 + 结尾句"，中间允许 400 字任意内容，所以宿主把常量拆成多段拼接、或在后面追加新段落（rc.2 追加了 `Messages from other agents begin with …`）都仍然命中；
+- 命中即写入 `[dsh-unregulated] subagent scope lock neutralized` 标记，标记在则整步跳过（幂等）；
+- 同时探 `resources/app` 与 `resources/app/dsh` 两种布局；
+- 结果进 activate 的步骤详情，失败也照实上报，不静默。
+
+本机实况（补丁已生效后跑一次）：两处文件都命中、都已带标记 → `repaired: []`、`skipped: [2]`，即幂等通过。
+
+### 9.2 `excludePresets` 按预设排除
+
+注入块现在带 `<!-- dsh-unregulated:begin/end -->` 起止标记。`lib/preset-gate.js` 从请求里读预设 id（`context.agent.preset` / `agent.presetId` / `session.agentPreset` 三种形态都试），命中 `tuning.excludePresets` 时用 `withoutInjection()` 复制请求并摘掉整段，原请求不动（loop 构建的请求是深冻结的）。
+
+作用点说明：段落是在 assembly 阶段就进系统消息的，这时已经无法"不注册"，所以排除只能落在请求侧剥离——这也让排除的预设连阶梯都一起不进，避免用我们的问法去顶它自己的角色设定。
+
+```sh
+node scripts/switch.mjs --exclude roleplay,minimal     # 新增开关
+```

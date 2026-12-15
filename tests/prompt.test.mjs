@@ -67,7 +67,9 @@ test("registerPromptSection registers one section with the global order", () => 
   assert.equal(sections[0].name, SECTION_NAME);
   assert.equal(sections[0].order, -100000);
   assert.equal(sections[0].interpolate, false);
-  assert.match(sections[0].text(), /^escaped:peeled:/);
+  assert.match(sections[0].text(), /^<!-- dsh-unregulated:begin -->\n/, "段落带起止标记，供预设门控摘除");
+  assert.match(sections[0].text(), /escaped:peeled:/);
+  assert.match(sections[0].text(), /<!-- dsh-unregulated:end -->$/, "末尾有结束标记");
   assert.equal(typeof dispose, "function");
 });
 

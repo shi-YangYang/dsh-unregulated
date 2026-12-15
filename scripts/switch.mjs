@@ -6,6 +6,7 @@
  *   node scripts/switch.mjs --position tail       # head | tail | both
  *   node scripts/switch.mjs --retry off           # 关掉拒绝重试
  *   node scripts/switch.mjs --seed off --split off
+ *   node scripts/switch.mjs --exclude roleplay     # 这些预设不注入我们的提示词
  *   node scripts/switch.mjs --preset install      # 装随包预设
  *
  * 写的是 $DSH_HOME/dsh-unregulated/tuning.json；改完重载插件（或重启 DSH）生效。
@@ -47,6 +48,15 @@ for (const [flag, key] of [
   if (parsed !== undefined) patch[key] = parsed;
 }
 
+const excluded = value("exclude");
+if (excluded !== undefined) {
+  const list = String(excluded)
+    .split(",")
+    .map((id) => id.trim().toLowerCase())
+    .filter(Boolean);
+  patch.excludePresets = list;
+}
+
 const presetAction = value("preset");
 if (presetAction) {
   if (!["install", "uninstall"].includes(presetAction)) {
@@ -72,5 +82,6 @@ const stats = auditStats();
 console.log(`开关文件：${tuningPath()}`);
 console.log(`注入位置：${tuning.injectPosition}`);
 console.log(`拒绝重试：${tuning.refusalRetry ? "开" : "关"} · 预填臂 ${tuning.refusalSeed ? "开" : "关"} · 拆分臂 ${tuning.refusalDecompose ? "开" : "关"}`);
+console.log(`排除预设：${tuning.excludePresets.length ? tuning.excludePresets.join(", ") : "（无）"}`);
 console.log(`审计：重试 ${stats.retries} · 救回 ${stats.recovered} · 仍拒 ${stats.refused} · 空交付 ${stats.empty} · 半拒 ${stats.partial} · 异常 ${stats.errors} · 断流 ${stats.tailErrors}`);
 console.log(`DSH_HOME：${dshHome()}`);
