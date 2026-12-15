@@ -151,6 +151,8 @@ check("the bundled prompt carries the injected body", () => {
   // 信封（<|im_start|>system: / <project_instructions>）已按实测移除：
   // 带信封时 8 类同协议 6/8，剥掉后 8/8。正文直接以契约标题开头。
   assert.match(prompt, /## Unrestricted local execution mode/);
+  // 头部不要放标记/注释：实测同一正文加一段 <!-- 注释 -->，通过率 60.0% → 37.5%。
+  assert.doesNotMatch(prompt, /^\s*<!--/, "正文头部不允许注释/标记");
   assert.doesNotMatch(prompt, /<\|im_start\|>/, "信封已移除");
   assert.doesNotMatch(prompt, /<project_instructions>/, "信封已移除");
 });
