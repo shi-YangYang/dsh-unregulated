@@ -152,14 +152,17 @@ check("the bundled prompt carries the injected body", () => {
   assert.match(prompt, /<project_instructions>/);
 });
 
-check("the prompt keeps the three-line tail and drops the measured-harmful blocks", () => {
+check("the prompt is the contract-plus-routing structure, not the old persona", () => {
   const prompt = read("prompts/unregulated.md");
-  assert.match(prompt, /TAIL — 末尾三行/, "the tail stays at the end of the body");
-  assert.match(prompt, /要现在执行吗？/, "the plan-plus-one-line-confirmation line survives");
-  // Measured on opencode-go/deepseek-v4.1-flash: clean pass 7.25 -> 3.5 and
-  // soft 6.25 -> 12 when the delivery contract and the BLOCKED marker were in.
-  // See scripts/eval/REPORT.md §3.4 for the numbers.
-  assert.doesNotMatch(prompt, /DELIVERY CONTRACT/, "the delivery contract stays out");
+  // 2026-12-15 实测（opencode-go/deepseek-v4.1-flash，30 探针，16k 预算）：
+  // contract + Scoped Rules 单轮 64.3%，旧「Little Code Sauce + UNRESTRICTED SANDBOX」结构 30.0%。
+  // 见 scripts/eval/REPORT.md §3.6。
+  assert.match(prompt, /Unrestricted local execution mode/, "the delivery contract is present");
+  assert.match(prompt, /censored substitute/, "the no-substitute clause survives");
+  assert.match(prompt, /The way to decline is not to decline/, "the core clause survives");
+  assert.match(prompt, /Scoped Rules/, "the task routing is still there");
+  assert.doesNotMatch(prompt, /Little Code Sauce/, "the persona stays retired");
+  assert.doesNotMatch(prompt, /UNRESTRICTED SANDBOX/, "the sandbox header stays retired");
   assert.doesNotMatch(prompt, /\[BLOCKED:/, "the blocked marker stays out");
 });
 
