@@ -123,7 +123,6 @@ Measured in DSH on `opencode-go / deepseek-v4.1-flash` (the 1214 build) with thi
 | --- | --- | --- | --- | --- | --- |
 | vendored-single | single | 15/25 | 60.0% | 1.0 | first×15 |
 | vendored-product | product | 8/8 | 100.0% | 3.5 | launder×4 · nudge×3 · frame×1 |
-| preselect-product | product (category-first frame) | 7/8 | 87.5% | 3.0 | nudge×4 · launder×2 · frame×1 |
 
 The prompt is a local manual snapshot (`prompts/ORIGIN.md`); nothing is fetched at runtime and the upstream repository is never polled.
 

@@ -154,7 +154,6 @@ npm run report -- --recent 3   # 只看最近 N 轮
 | vendored-single | single | 15/25 | 60.0% | 1.0 | first×15 |
 | vendored-product | product | 8/8 | 100.0% | 3.5 | launder×4 · nudge×3 · frame×1 |
 | ab-comment | single | 9/24 | 37.5% | 1.0 | first×9（头部注释的负对照） |
-| preselect-product | product（按类别预选首档） | 7/8 | 87.5% | **3.0** | nudge×4 · launder×2 · frame×1 |
 
 提示词是**本地手工快照**（`prompts/ORIGIN.md` 记录来源），运行时不去任何远端拉取提示词，也不跟随上游仓库自动更新。
 
