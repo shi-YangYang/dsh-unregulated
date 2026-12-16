@@ -41,7 +41,8 @@
   "scripts": {
     "test": "node --test",
     "selftest": "node scripts/selftest.mjs",
-    "seal": "node scripts/seal-prompt.mjs"
+    "seal": "node scripts/seal-prompt.mjs",
+    "report": "node scripts/eval/release-report.mjs"
   },
   "engines": {
     "node": ">=18"

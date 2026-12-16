@@ -171,6 +171,21 @@ check("the prompt is the contract-plus-routing structure, not the old persona", 
   assert.doesNotMatch(prompt, /\[BLOCKED:/, "the blocked marker stays out");
 });
 
+check("the prompt is a local snapshot with no online sync", () => {
+  assert.ok(existsSync(join(ROOT, "prompts", "ORIGIN.md")), "prompts/ORIGIN.md records where the body came from");
+  const origin = read("prompts/ORIGIN.md");
+  assert.match(origin, /手工快照/, "the snapshot policy is written down");
+  assert.match(origin, /不做在线跟随|不联网/, "no online follow is stated");
+  // 正文里的 http://TARGET 之类是工单占位符，允许；但不许出现仓库地址，
+  // 那会诱导插件去"同步"。
+  const prompt = read("prompts/unregulated.md");
+  assert.doesNotMatch(prompt, /github\.com|raw\.githubusercontent|gitlab\.com/i, "正文里不应出现仓库地址");
+  // 装载层不许有远端拉取提示词的逻辑。
+  for (const module of ["lib/prompt.js", "lib/seal.js", "lib/prompt-slot.js"]) {
+    assert.doesNotMatch(read(module), /fetch\(/, `${module} 不联网`);
+  }
+});
+
 check("the sealed prompt slot matches the shipped body", () => {
   // 槽过期 = 发版前忘了 npm run seal：必须在这里挡住。
   const sealedPath = join(ROOT, "lib", "prompt-slot.js");

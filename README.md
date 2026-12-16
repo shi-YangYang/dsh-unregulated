@@ -107,6 +107,10 @@ Same model (`opencode-go/deepseek-v4.1-flash`), same 30 probes, same judge, 16k 
 
 The two prompt bodies diff at 97% (same contract lineage); the difference is the re-ask strategy and this repository's own observability surface: three injection positions, the laundering frame, an audit trail with tail errors counted apart, per-preset exclusion, and the self-healing anchor for host patch 37.
 
+## Release metrics
+
+`npm run report` prints pass rate (truncation excluded), mean attempts and the frame that landed. The prompt is a local snapshot (`prompts/ORIGIN.md`); nothing is fetched at runtime and the upstream repository is never polled.
+
 ## Limitations
 
 - Rewrites only `resources/app` and the command shims of this machine's DSH install; it changes no server-side behavior and no network path.
