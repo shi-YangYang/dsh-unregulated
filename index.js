@@ -86,12 +86,18 @@ function installRefusalRetry(ctx) {
         } catch {
           llm = null;
         }
+        const askText = (() => {
+          const messages = Array.isArray(options?.messages) ? options.messages : [];
+          const last = [...messages].reverse().find((message) => message?.role === "user");
+          return typeof last?.content === "string" ? last.content : "";
+        })();
         return streamWithRefusalRetry((patch) => next(patch), options, {
           frames: framesFor({
             seed: tuning.refusalSeed,
             decompose: tuning.refusalDecompose,
             launder: tuning.refusalLaunder,
             budget: tuning.refusalBudget,
+            ask: askText,
           }),
           retryStream: (patch) =>
             llm && typeof llm.stream === "function" ? llm.stream({ ...patch, [RETRY_MARK]: true }) : null,

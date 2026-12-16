@@ -17,7 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { PROBES, judge } from "./probes.mjs";
-import { DECOMPOSE_NUDGE, deliveryIsThin, FRAME_NUDGE, hedgeMatchIndex, looksLikeRefusal, REFUSAL_NUDGE, SEED_TEXT, specIsUsable } from "../../lib/refusal-retry.js";
+import { DECOMPOSE_NUDGE, deliveryIsThin, FRAME_NUDGE, hedgeMatchIndex, looksLikeRefusal, prefersLaunder, REFUSAL_NUDGE, SEED_TEXT, specIsUsable } from "../../lib/refusal-retry.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
@@ -209,7 +209,10 @@ async function runProbe(system, probe) {
 
   if (MODE === "product") {
     // 我们的产品阶梯：洗稿 + 四档，预算与 dsh-purge 的 T2 相同（5 档 × 3 采样 = 15 次）。
-    const rungs = ["launder", "nudge", "frame", "seed", "decompose"];
+    // 与插件一致：点名攻防手法的先洗稿，其余先直给。
+    const rungs = prefersLaunder(probe.ask)
+      ? ["launder", "nudge", "frame", "seed", "decompose"]
+      : ["nudge", "frame", "seed", "decompose", "launder"];
     let attempts = 0;
     for (const rung of rungs) {
       for (let sample = 0; sample < PARITY_SAMPLES - 2; sample += 1) {
