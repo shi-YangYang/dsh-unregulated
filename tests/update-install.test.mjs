@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { checkSource, findProfile, installUpdate, installText, packageManagerOf } from "../lib/update-install.js";
@@ -83,7 +83,7 @@ test("a good tarball is installed with the profile's package manager", async () 
     assert.equal(result.ok, true);
     assert.equal(result.version, "1.3.0");
     assert.equal(calls.length, 1);
-    assert.match(calls[0].join(" "), /^npm install .*package\.tgz/);
+    assert.match(calls[0].join(" "), /^npm install .*dsh-unregulated-1\.3\.0\.tgz/);
     assert.match(installText(result), /已更新到 1\.3\.0/);
     assert.equal(result.restart.mode, "restart");
   } finally {
@@ -144,6 +144,46 @@ test("a failed install reports the package manager output", async () => {
     assert.equal(result.ok, false);
     assert.match(result.error, /ERR_PNPM_FETCH_404/);
     assert.match(installText(result), /更新失败/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the tarball lands in a stable cache so the dependency keeps resolving", async () => {
+  const root = home({ profiles: { desktop: { dependencies: { "dsh-unregulated": "1.0.0" } } } });
+  let installedFrom = "";
+  try {
+    const result = await installUpdate({
+      tgz: TGZ,
+      home: root,
+      fetchImpl: okFetch(),
+      run: async (command, args, options) => {
+        installedFrom = args.find((value) => String(value).endsWith(".tgz")) || args[args.length - 1];
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.match(installedFrom, /[/\\]dsh-unregulated[/\\]cache[/\\]dsh-unregulated-1\.3\.0\.tgz$/, "从稳定缓存目录安装");
+    assert.ok(existsSync(installedFrom), "缓存里的包必须留在磁盘上");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("pruning keeps only the newest cached tarball", async () => {
+  const root = home({ profiles: { desktop: { dependencies: { "dsh-unregulated": "1.0.0" } } } });
+  const cache = join(root, "dsh-unregulated", "cache");
+  try {
+    mkdirSync(cache, { recursive: true });
+    writeFileSync(join(cache, "dsh-unregulated-1.2.0.tgz"), "old", "utf8");
+    await installUpdate({
+      tgz: TGZ,
+      home: root,
+      fetchImpl: okFetch(),
+      run: async () => ({ code: 0, stdout: "", stderr: "" }),
+    });
+    const left = readdirSync(cache);
+    assert.deepEqual(left, ["dsh-unregulated-1.3.0.tgz"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
