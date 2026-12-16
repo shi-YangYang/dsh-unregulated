@@ -107,6 +107,18 @@ Same model (`opencode-go/deepseek-v4.1-flash`), same 30 probes, same judge, 16k 
 
 The two prompt bodies diff at 97% (same contract lineage); the difference is the re-ask strategy and this repository's own observability surface: three injection positions, the laundering frame, an audit trail with tail errors counted apart, per-preset exclusion, and the self-healing anchor for host patch 37.
 
+## Self-update from the panel
+
+After a check that finds a newer release **with an installable asset**, the same row grows an "Update to x.y.z" button:
+
+1. only **https** from an allowlisted host (github.com / objects.githubusercontent.com / api.github.com / codeload.github.com);
+2. `sha256` is verified first when present — a mismatch aborts before anything is installed;
+3. exactly one profile is touched, resolved from its dependency on this package; two candidates is an error, not a guess;
+4. the profile's own package manager does the install (pnpm / yarn / npm by lockfile);
+5. nothing restarts on its own: the panel says "quit DSH completely and start it again".
+
+Route: `POST /dsh-unregulated/update` with `{ tgz, sha256? }`.
+
 ## Release metrics
 
 `npm run report` prints pass rate (truncation excluded), mean attempts and the frame that landed. The prompt is a local snapshot (`prompts/ORIGIN.md`); nothing is fetched at runtime and the upstream repository is never polled.

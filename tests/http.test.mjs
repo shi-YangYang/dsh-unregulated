@@ -88,6 +88,7 @@ test("every route keeps its path and method", () => {
     [ROUTES.deactivate, "POST"],
     [ROUTES.logs, "GET"],
     [ROUTES.update, "GET"],
+    [ROUTES.updateInstall, "POST"],
     [ROUTES.tuning, "GET"],
     [ROUTES.tuning, "POST"],
     [ROUTES.preset, "GET"],
@@ -99,7 +100,7 @@ test("every route keeps its path and method", () => {
 test("a path with two methods registers once and answers 405 otherwise", async () => {
   const routes = routeHandlers({}, actions());
   const paths = new Set(routes.map((entry) => entry.path));
-  assert.equal(paths.size, 9, "one registration per path");
+  assert.equal(paths.size, 10, "one registration per path");
   assert.ok(paths.has(ROUTES.tuning) && paths.has(ROUTES.preset) && paths.has(ROUTES.audit));
 });
 
@@ -355,8 +356,8 @@ test("installHttp registers the routes on the injected web server and disposes t
     },
   };
   const dispose = installHttp(ctx, { updateUrl: "" });
-  assert.equal(registered.length, 9, "one registration per path, methods dispatched inside");
-  assert.deepEqual(registered.map((entry) => entry.kind), Array(9).fill("exact"));
+  assert.equal(registered.length, 10, "one registration per path, methods dispatched inside");
+  assert.deepEqual(registered.map((entry) => entry.kind), Array(10).fill("exact"));
   assert.deepEqual(registered.map((entry) => entry.path), [
     ROUTES.state,
     ROUTES.activate,
@@ -364,14 +365,15 @@ test("installHttp registers the routes on the injected web server and disposes t
     ROUTES.deactivate,
     ROUTES.logs,
     ROUTES.update,
+    ROUTES.updateInstall,
     ROUTES.tuning,
     ROUTES.preset,
     ROUTES.audit,
   ]);
-  assert.deepEqual(registered.map((entry) => entry.auth), Array(9).fill(ROUTE_AUTH));
+  assert.deepEqual(registered.map((entry) => entry.auth), Array(10).fill(ROUTE_AUTH));
   assert.equal(typeof registered[0].handler, "function");
   dispose();
-  assert.equal(disposed.length, 9);
+  assert.equal(disposed.length, 10);
 });
 
 test("sameOrigin and isJson read the headers the bridge relies on", () => {

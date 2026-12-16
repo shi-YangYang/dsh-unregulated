@@ -150,7 +150,15 @@ test("our own feed shape reports a newer release", async () => {
     current: "1.1.0",
     fetchImpl: async () => jsonResponse({ version: "1.2.0", url: "https://example.test/1.2.0" }),
   });
-  assert.deepEqual(result, { ok: true, current: "1.1.0", latest: "1.2.0", newer: true, url: "https://example.test/1.2.0" });
+  assert.deepEqual(result, {
+    ok: true,
+    current: "1.1.0",
+    latest: "1.2.0",
+    newer: true,
+    url: "https://example.test/1.2.0",
+    tgz: "",
+    sha256: "",
+  });
 });
 
 test("a GitHub release shape is accepted and the v prefix dropped", async () => {

@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
     const ACTIVATE_URL = "/dsh-unregulated/activate";
     const LOGS_URL = "/dsh-unregulated/logs";
     const UPDATE_URL = "/dsh-unregulated/update-check";
+    const UPDATE_INSTALL_URL = "/dsh-unregulated/update";
     const DEACTIVATE_URL = "/dsh-unregulated/deactivate";
     const POLL_MS = 1200;
     const LOG_LINES = 80;
@@ -64,6 +65,10 @@ window.__ModuleLoader__.load({
       newerAvailable: "发现新版本 {version}",
       openRelease: "查看发布页",
       updateFailed: "检查更新失败",
+      updateNow: "更新到 {{version}}",
+      updating: "正在更新…",
+      updated: "已更新到 {{version}}：完全退出 DSH 再启动生效",
+      updateInstallFailed: "更新失败",
       logsHint: "点「刷新」读取日志",
       logsEmpty: "暂无日志",
       runtimeLabel: "宿主",
@@ -123,6 +128,10 @@ window.__ModuleLoader__.load({
       newerAvailable: "Version {version} is available",
       openRelease: "Open release",
       updateFailed: "Update check failed",
+      updateNow: "Update to {{version}}",
+      updating: "Updating…",
+      updated: "Updated to {{version}}: quit DSH completely and start it again",
+      updateInstallFailed: "Update failed",
       logsHint: "Press Refresh to read the logs",
       logsEmpty: "No logs yet",
       runtimeLabel: "Host",
@@ -296,6 +305,7 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = useState(false);
       const [status, setStatus] = useState(null);
       const [update, setUpdate] = useState(null);
+      const [installing, setInstalling] = useState(null);
       const [logs, setLogs] = useState(null);
       const alive = useRef(true);
       const timer = useRef(null);
@@ -379,6 +389,29 @@ window.__ModuleLoader__.load({
         setUpdate({ pending: true });
         const payload = await getJson(UPDATE_URL);
         if (alive.current) setUpdate(payload || { ok: false, error: t("updateFailed") });
+      };
+
+      /** 点"更新到 x.y.z"：下载 tgz 并装进当前 profile；装完不重启。 */
+      const installNow = async () => {
+        if (!update?.tgz) return;
+        setInstalling({ pending: true });
+        try {
+          const response = await fetch(UPDATE_INSTALL_URL, {
+            method: "POST",
+            credentials: CREDENTIALS,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ tgz: update.tgz, sha256: update.sha256 || "" }),
+          });
+          const result = (await response.json()) || {};
+          if (!alive.current) return;
+          setInstalling(
+            result.ok === false
+              ? { ok: false, error: String(result.error || t("updateInstallFailed")).split("\n")[0] }
+              : { ok: true, version: result.version || update.latest },
+          );
+        } catch {
+          if (alive.current) setInstalling({ ok: false, error: t("updateInstallFailed") });
+        }
       };
 
       const loadLogs = async () => {
@@ -594,6 +627,20 @@ window.__ModuleLoader__.load({
           ),
           row(t("currentVersion"), version || t("unknown"), "current"),
           update ? h("div", { key: "result" }, updateText(update, t)) : null,
+          update?.ok && update.newer && update.tgz
+            ? h(
+                "button",
+                { key: "install", type: "button", className: "dsh-unregulated-action", onClick: installNow },
+                installing?.pending ? t("updating") : t("updateNow", { version: update.latest }),
+              )
+            : null,
+          installing && !installing.pending
+            ? h(
+                "div",
+                { key: "install-result" },
+                installing.ok ? t("updated", { version: installing.version }) : String(installing.error || t("updateInstallFailed")),
+              )
+            : null,
           update?.ok && update.newer && update.url
             ? h(
                 "a",

@@ -107,6 +107,18 @@ Agent 侧调用同一套实现：`unregulated_activate` 跑完整流程，`unreg
 
 两家提示词逐行 diff 97% 相同（契约段同源），差别在重问策略与本仓库自有的观测面：注入位置三档、洗稿臂、审计（含断流单列）、按预设排除、补丁 #37 锚点自愈。
 
+## 面板自更新
+
+点「检查更新」后，如果源里有新版本**且带可安装包**，同一行会多出一个「更新到 x.y.z」按钮：
+
+1. 只接受 **https** 且主机在白名单（github.com / objects.githubusercontent.com / api.github.com / codeload.github.com）；
+2. 有 `sha256` 就先校验，对不上立刻放弃，不落盘安装；
+3. 只装**一个** profile：按 `package.json` 里的依赖定位；多个 profile 都依赖本插件时直接报错，不猜；
+4. 用该 profile 自己的包管理器安装（有 `pnpm-lock.yaml` 用 pnpm，有 `yarn.lock` 用 yarn，否则 npm）；
+5. 装完不替用户重启，面板提示「完全退出 DSH 再启动生效」。
+
+路由：`POST /dsh-unregulated/update`，body `{ tgz, sha256? }`；返回 `{ ok, version, profile, manager, log, restart, text }`。
+
 ## 发版指标（不联网）
 
 通过率单点没有信息量，发版看三件事：**通过率（截断不计入分母）、平均往返次数、命中档位分布**。

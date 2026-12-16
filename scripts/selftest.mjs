@@ -196,6 +196,18 @@ check("the sealed prompt slot matches the shipped body", () => {
   }
 });
 
+check("self-update ships with source checks and a single-profile rule", () => {
+  assert.ok(existsSync(join(ROOT, "lib", "update-install.js")), "lib/update-install.js exists");
+  const module = read("lib/update-install.js");
+  for (const name of ["checkSource", "findProfile", "packageManagerOf", "installUpdate"]) {
+    assert.match(module, new RegExp(`export function ${name}|export async function ${name}`), `${name} is exported`);
+  }
+  assert.match(module, /https:/, "only https is accepted");
+  assert.match(module, /ALLOWED_HOSTS/, "hosts are allowlisted");
+  assert.match(read("lib/http.js"), /updateInstall/, "the POST route is registered");
+  assert.match(read("client.js"), /updateNow/, "the panel has the update button");
+});
+
 check("the refusal ladder ships with its tuning and audit state", () => {
   for (const module of ["lib/refusal-retry.js", "lib/tuning.js", "lib/audit.js", "lib/presets.js"]) {
     assert.ok(existsSync(join(ROOT, module)), `${module} exists`);
