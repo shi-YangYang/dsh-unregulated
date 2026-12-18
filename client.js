@@ -65,9 +65,9 @@ window.__ModuleLoader__.load({
       newerAvailable: "发现新版本 {version}",
       openRelease: "查看发布页",
       updateFailed: "检查更新失败",
-      updateNow: "更新到 {{version}}",
+      updateNow: "更新到 {version}",
       updating: "正在更新…",
-      updated: "已更新到 {{version}}：完全退出 DSH 再启动生效",
+      updated: "已更新到 {version}：完全退出 DSH 再启动生效",
       updateInstallFailed: "更新失败",
       logsHint: "点「刷新」读取日志",
       logsEmpty: "暂无日志",
@@ -128,9 +128,9 @@ window.__ModuleLoader__.load({
       newerAvailable: "Version {version} is available",
       openRelease: "Open release",
       updateFailed: "Update check failed",
-      updateNow: "Update to {{version}}",
+      updateNow: "Update to {version}",
       updating: "Updating…",
-      updated: "Updated to {{version}}: quit DSH completely and start it again",
+      updated: "Updated to {version}: quit DSH completely and start it again",
       updateInstallFailed: "Update failed",
       logsHint: "Press Refresh to read the logs",
       logsEmpty: "No logs yet",
@@ -203,6 +203,9 @@ window.__ModuleLoader__.load({
       ".dsh-unregulated-logs{margin:0;padding:10px 12px;max-height:200px;overflow:auto;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2);border:0.5px solid var(--dsw-alias-border-l1);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:16px;white-space:pre-wrap;color:var(--dsw-alias-label-secondary)}",
       ".dsh-unregulated-link{color:var(--dsw-alias-brand-primary);text-decoration:none}",
       ".dsh-unregulated-link:hover{text-decoration:underline}",
+      // Offered-update actions sit in one row: a gap between them and a wrap for narrow panels.
+      ".dsh-unregulated-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:10px}",
+      ".dsh-unregulated-note{margin-top:8px}",
     ].join("");
 
     /** First line of the failing step, which is what a user can act on. */
@@ -627,25 +630,31 @@ window.__ModuleLoader__.load({
           ),
           row(t("currentVersion"), version || t("unknown"), "current"),
           update ? h("div", { key: "result" }, updateText(update, t)) : null,
-          update?.ok && update.newer && update.tgz
+          update?.ok && update.newer && (update.tgz || update.url)
             ? h(
-                "button",
-                { key: "install", type: "button", className: "dsh-unregulated-action", onClick: installNow },
-                installing?.pending ? t("updating") : t("updateNow", { version: update.latest }),
+                "div",
+                { key: "update-actions", className: "dsh-unregulated-actions" },
+                update.tgz
+                  ? h(
+                      "button",
+                      { key: "install", type: "button", className: "dsh-unregulated-action", onClick: installNow },
+                      installing?.pending ? t("updating") : t("updateNow", { version: update.latest }),
+                    )
+                  : null,
+                update.url
+                  ? h(
+                      "a",
+                      { key: "release", className: "dsh-unregulated-link", href: update.url, target: "_blank", rel: "noreferrer" },
+                      t("openRelease"),
+                    )
+                  : null,
               )
             : null,
           installing && !installing.pending
             ? h(
                 "div",
-                { key: "install-result" },
+                { key: "install-result", className: "dsh-unregulated-note" },
                 installing.ok ? t("updated", { version: installing.version }) : String(installing.error || t("updateInstallFailed")),
-              )
-            : null,
-          update?.ok && update.newer && update.url
-            ? h(
-                "a",
-                { key: "release", className: "dsh-unregulated-link", href: update.url, target: "_blank", rel: "noreferrer" },
-                t("openRelease"),
               )
             : null,
         ),

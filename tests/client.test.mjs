@@ -876,6 +876,49 @@ test("an unconfigured update source and a failed check each show one line", asyn
   assert.equal(text.includes("second line"), false, "only the first line of a failure is shown");
 });
 
+test("an offered update keeps the install button and the release link in one spaced row", async () => {
+  const harness = setup({
+    fetch: async (url) => {
+      if (url === STATE_URL) return { ok: true, json: async () => ({ message: "ready", applied: 60, total: 60, effective: 60, engine: { version: "1.5.0" } }) };
+      if (url === "/dsh-unregulated/update-check") {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            current: "1.5.0",
+            latest: "1.6.0",
+            newer: true,
+            url: "https://example.test/1.6.0",
+            tgz: "https://github.com/o/r/releases/download/v1.6.0/dsh-unregulated-1.6.0.tgz",
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    },
+  });
+  harness.render();
+  await settle();
+  await harness.gear(harness.render()).props.onClick();
+  await settle();
+  const check = findAll(harness.panel(harness.render()), (node) => node.props?.className === "dsh-unregulated-action")[1];
+  await check.props.onClick();
+  await settle();
+
+  const panel = harness.panel(harness.render());
+  const row = findByClass(panel, "dsh-unregulated-actions");
+  assert.ok(row, "the offered update renders an actions row");
+  const button = findAll(row, (node) => node.type === "button")[0];
+  assert.ok(button, "the install button lives inside the row");
+  assert.match(textOf(button), /更新到 1\.6\.0/);
+  const link = findAll(row, (node) => node.type === "a")[0];
+  assert.ok(link, "the release link lives inside the same row");
+  assert.equal(link.props.href, "https://example.test/1.6.0");
+
+  // The row is what keeps them apart: flex layout with a gap, wrapping on narrow panels.
+  const css = harness.css(harness.render());
+  assert.match(css, /\.dsh-unregulated-actions\{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:10px\}/);
+});
+
 test("the panel closes on Escape, on the close button and on the gear again", async () => {
   const harness = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 }).harness;
   harness.render();
