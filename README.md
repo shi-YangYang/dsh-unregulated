@@ -28,7 +28,7 @@ This bundle carries the whole engine itself — unpacking, the 82 patches, the c
 
 ## Install
 
-Requires DSH 0.2.x. Install this bundle in the profile that runs the desktop app:
+Compatible with DSH 0.2.x and 0.3.0 (verified on 0.3.0-rc.4: 69 of 82 patches land, 12 are not applicable in this layout, 1 needs a third-party preset). Install this bundle in the profile that runs the desktop app:
 
 ```bash
 # inside the DSH profile that runs the desktop app
@@ -41,6 +41,24 @@ The engine ships inside the package, so there is no second package to install an
 npm test                 # node:test unit tests
 node scripts/selftest.mjs  # manifest, patch, locale, artwork checks
 ```
+
+## Compatibility check
+
+After a DSH upgrade, first check the patch table against an **unpatched** host tree:
+
+```sh
+# extract the new app.asar to a directory (with dsh/ and lib/main.js)
+node scripts/compat-check.mjs --tree /tmp/rc4-asar
+node scripts/compat-check.mjs --live        # the currently installed host
+
+Compatibility check: DSH 0.3.0-rc.4, tree /tmp/rc4-asar
+82 patches: pending 62 · satisfied 7 · not applicable 12 · missing file 1
+```
+
+- **pending** — the anchor is still there and the patch can be applied; **satisfied** — the target state is already present (marker present, or a soft patch whose old wording is gone).
+- **not applicable** — the optional target does not exist in this layout (third-party presets, packages from older versions).
+- **missing file** — the target file cannot be found (again most often an uninstalled third-party preset).
+- **stale anchor** — the file exists but the pattern no longer matches; that is the patch to re-align after an upgrade. The script lists those and exits 1.
 
 ## Usage
 
