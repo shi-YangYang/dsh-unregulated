@@ -372,9 +372,17 @@ window.__ModuleLoader__.load({
       const [pos, setPos] = useState(readStoredPosition());
       const tagNode = useRef(null);
       const tagDrag = useRef(null);
+      const tagDragCleanup = useRef(null);
       const suppressTagClick = useRef(false);
+      const savedUserSelect = useRef(null);
       const posRef = useRef(pos);
       posRef.current = pos;
+
+      function detachTagDragListeners() {
+        const cleanup = tagDragCleanup.current;
+        tagDragCleanup.current = null;
+        if (typeof cleanup === "function") cleanup();
+      }
 
       const stopPolling = useCallback(() => {
         if (timer.current !== null) {
@@ -395,6 +403,20 @@ window.__ModuleLoader__.load({
         if (savedOverflow.current === null) return;
         style.overflow = savedOverflow.current;
         savedOverflow.current = null;
+      }, []);
+
+      /** Keep the page text from being selected while a drag is in flight. */
+      const setDragSelectionLocked = useCallback((locked) => {
+        if (typeof document === "undefined" || !document.body || !document.body.style) return;
+        const style = document.body.style;
+        if (locked) {
+          if (savedUserSelect.current === null) savedUserSelect.current = String(style.userSelect ?? "");
+          style.userSelect = "none";
+          return;
+        }
+        if (savedUserSelect.current === null) return;
+        style.userSelect = savedUserSelect.current;
+        savedUserSelect.current = null;
       }, []);
 
       const getJson = useCallback(async (url) => {
@@ -435,9 +457,11 @@ window.__ModuleLoader__.load({
           alive.current = false;
           stopPolling();
           setBodyLocked(false);
+          detachTagDragListeners();
+          setDragSelectionLocked(false);
           if (confirmTimer.current !== null) clearTimeout(confirmTimer.current);
         };
-      }, [load, stopPolling, setBodyLocked]);
+      }, [load, stopPolling, setBodyLocked, setDragSelectionLocked]);
 
       useEffect(() => {
         // A resize can leave a dragged capsule outside the viewport; pull it back in.
@@ -561,7 +585,8 @@ window.__ModuleLoader__.load({
 
       const togglePanel = () => (open ? closePanel() : openPanel());
 
-      // 拖动胶囊：超过阈值才算拖动；松手后的第一次 click 被吞掉，避免拖动误触按钮。
+      // 拖动胶囊：pointerdown 起就在 window 上监听 move/up。
+      // 只绑在胶囊上会被"透传"：指针一离开胶囊，pointermove 就落在页面元素上，拖不动。
       const onTagPointerDown = (event) => {
         if (event?.button !== undefined && event.button !== 0) return;
         const node = event?.currentTarget || tagNode.current;
@@ -573,6 +598,7 @@ window.__ModuleLoader__.load({
         }
         const current = posRef.current;
         tagDrag.current = {
+          node,
           pointerId: event?.pointerId,
           startX: Number(event?.clientX) || 0,
           startY: Number(event?.clientY) || 0,
@@ -581,6 +607,23 @@ window.__ModuleLoader__.load({
           moved: false,
         };
         suppressTagClick.current = false;
+        setDragSelectionLocked(true);
+        detachTagDragListeners();
+        if (typeof window?.addEventListener === "function") {
+          const move = (native) => onTagPointerMove(native);
+          const up = (native) => onTagPointerUp(native);
+          const cancel = (native) => onTagPointerUp(native);
+          window.addEventListener("pointermove", move, { passive: false });
+          window.addEventListener("pointerup", up);
+          window.addEventListener("pointercancel", cancel);
+          tagDragCleanup.current = () => {
+            if (typeof window.removeEventListener === "function") {
+              window.removeEventListener("pointermove", move);
+              window.removeEventListener("pointerup", up);
+              window.removeEventListener("pointercancel", cancel);
+            }
+          };
+        }
       };
 
       const onTagPointerMove = (event) => {
@@ -590,16 +633,9 @@ window.__ModuleLoader__.load({
         const dx = (Number(event?.clientX) || 0) - drag.startX;
         const dy = (Number(event?.clientY) || 0) - drag.startY;
         if (!drag.moved && Math.sqrt(dx * dx + dy * dy) < DRAG_THRESHOLD) return;
-        if (!drag.moved && event?.pointerId !== undefined && typeof event?.currentTarget?.setPointerCapture === "function") {
-          try {
-            // Capture only once the drag is real: capturing on pointerdown would retarget a plain click.
-            event.currentTarget.setPointerCapture(event.pointerId);
-          } catch {
-            // Capture is an optimization; while the pointer stays on the capsule we still see it.
-          }
-        }
         drag.moved = true;
-        const next = clampToViewport(drag.originLeft + dx, drag.originTop + dy, event?.currentTarget || tagNode.current);
+        if (typeof event?.preventDefault === "function") event.preventDefault();
+        const next = clampToViewport(drag.originLeft + dx, drag.originTop + dy, drag.node || tagNode.current);
         posRef.current = next;
         setPos(next);
       };
@@ -609,6 +645,8 @@ window.__ModuleLoader__.load({
         if (!drag) return;
         if (drag.pointerId !== undefined && event?.pointerId !== undefined && drag.pointerId !== event.pointerId) return;
         tagDrag.current = null;
+        detachTagDragListeners();
+        setDragSelectionLocked(false);
         if (drag.moved) {
           suppressTagClick.current = true;
           storePosition(posRef.current);
@@ -616,13 +654,6 @@ window.__ModuleLoader__.load({
           setTimeout(() => {
             suppressTagClick.current = false;
           }, 0);
-        }
-        if (event?.pointerId !== undefined && typeof event?.currentTarget?.releasePointerCapture === "function") {
-          try {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-          } catch {
-            // The element may already be gone; nothing to release.
-          }
         }
       };
 
@@ -701,9 +732,6 @@ window.__ModuleLoader__.load({
             tagNode.current = node;
           },
           onPointerDown: onTagPointerDown,
-          onPointerMove: onTagPointerMove,
-          onPointerUp: onTagPointerUp,
-          onPointerCancel: onTagPointerUp,
           onClickCapture: onTagClickCapture,
         },
         h("style", { key: "css" }, CSS),

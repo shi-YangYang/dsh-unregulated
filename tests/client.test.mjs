@@ -742,45 +742,71 @@ function dragBox(left = 900, top = 700) {
   return { getBoundingClientRect: () => ({ left, top, width: 150, height: 40 }) };
 }
 
+/** A window stub that records window-level pointer listeners like a browser would. */
+function dragWindow(width = 1200, height = 800, store = fakeStorage()) {
+  const listeners = new Map();
+  return {
+    innerWidth: width,
+    innerHeight: height,
+    localStorage: store,
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+    fire(type, event = {}) {
+      for (const fn of [...(listeners.get(type) || [])]) fn(event);
+    },
+    listenerCount: (type) => (listeners.get(type) || new Set()).size,
+  };
+}
+
 test("the pill can be dragged across the whole right-side area and the spot is remembered", async () => {
   const store = fakeStorage();
+  const win = dragWindow(1200, 800, store);
   const { harness } = viewHarness(
     { message: "inactive", applied: 0, total: 60, effective: 0 },
     undefined,
-    { window: { innerWidth: 1200, innerHeight: 800, localStorage: store } },
+    { window: win },
   );
   harness.render();
   await settle();
   const capsule = findByClass(harness.render(), "dsh-unregulated-tag");
   const box = dragBox();
   capsule.props.onPointerDown({ button: 0, pointerId: 7, clientX: 1000, clientY: 720, currentTarget: box });
-  capsule.props.onPointerMove({ pointerId: 7, clientX: 900, clientY: 650, currentTarget: box });
+  assert.equal(win.listenerCount("pointermove"), 1, "pointermove is watched on window, not only on the capsule");
+  // The pointer has already left the capsule: the event targets a page element, yet the drag keeps tracking.
+  win.fire("pointermove", { pointerId: 7, clientX: 900, clientY: 650, target: { tagName: "P" }, preventDefault() {} });
   const moved = findByClass(harness.render(), "dsh-unregulated-tag");
   assert.deepEqual(moved.props.style, { left: 800, top: 630, right: "auto", bottom: "auto" });
-  capsule.props.onPointerUp({ pointerId: 7, currentTarget: box });
+  win.fire("pointerup", { pointerId: 7, target: { tagName: "P" } });
+  assert.equal(win.listenerCount("pointermove"), 0, "pointer listeners are removed after the drag");
   assert.deepEqual(JSON.parse(store.getItem("dsh-unregulated.position")), { left: 800, top: 630 });
 
   // Dragging past the left/top/bottom edges clamps 8px inside the viewport; the whole area is allowed.
   const nearLeft = dragBox(800, 630);
   moved.props.onPointerDown({ button: 0, pointerId: 8, clientX: 100, clientY: 100, currentTarget: nearLeft });
-  moved.props.onPointerMove({ pointerId: 8, clientX: -500, clientY: 5000, currentTarget: nearLeft });
+  win.fire("pointermove", { pointerId: 8, clientX: -500, clientY: 5000 });
   const clamped = findByClass(harness.render(), "dsh-unregulated-tag");
   assert.deepEqual(clamped.props.style, { left: 200, top: 752, right: "auto", bottom: "auto" });
-  clamped.props.onPointerUp({ pointerId: 8, currentTarget: nearLeft });
+  win.fire("pointerup", { pointerId: 8 });
 
   // The far left is allowed too (down to the 8px edge gap); only leaving the viewport is clamped.
   clamped.props.onPointerDown({ button: 0, pointerId: 9, clientX: 100, clientY: 100, currentTarget: nearLeft });
-  clamped.props.onPointerMove({ pointerId: 9, clientX: -900, clientY: -600, currentTarget: nearLeft });
+  win.fire("pointermove", { pointerId: 9, clientX: -900, clientY: -600 });
   const corner = findByClass(harness.render(), "dsh-unregulated-tag");
   assert.deepEqual(corner.props.style, { left: 8, top: 8, right: "auto", bottom: "auto" });
-  corner.props.onPointerUp({ pointerId: 9, currentTarget: nearLeft });
+  win.fire("pointerup", { pointerId: 9 });
 });
 
 test("a drag swallows the click that follows; a plain click still goes through", async () => {
+  const win = dragWindow();
   const { harness } = viewHarness(
     { message: "inactive", applied: 0, total: 60, effective: 0 },
     undefined,
-    { window: { innerWidth: 1200, innerHeight: 800, localStorage: fakeStorage() } },
+    { window: win },
   );
   harness.render();
   await settle();
@@ -789,14 +815,14 @@ test("a drag swallows the click that follows; a plain click still goes through",
 
   // A press and release without movement is a click, not a drag.
   capsule.props.onPointerDown({ button: 0, pointerId: 3, clientX: 500, clientY: 500, currentTarget: box });
-  capsule.props.onPointerUp({ pointerId: 3, currentTarget: box });
+  win.fire("pointerup", { pointerId: 3 });
   let stopped = false;
   capsule.props.onClickCapture({ stopPropagation: () => { stopped = true; }, preventDefault() {} });
   assert.equal(stopped, false, "the click of a plain press is not swallowed");
 
   capsule.props.onPointerDown({ button: 0, pointerId: 4, clientX: 500, clientY: 500, currentTarget: box });
-  capsule.props.onPointerMove({ pointerId: 4, clientX: 450, clientY: 480, currentTarget: box });
-  capsule.props.onPointerUp({ pointerId: 4, currentTarget: box });
+  win.fire("pointermove", { pointerId: 4, clientX: 450, clientY: 480 });
+  win.fire("pointerup", { pointerId: 4 });
   capsule.props.onClickCapture({ stopPropagation: () => { stopped = true; }, preventDefault() {} });
   assert.equal(stopped, true, "the click after a drag is swallowed");
   stopped = false;
