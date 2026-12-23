@@ -161,10 +161,13 @@ window.__ModuleLoader__.load({
     // size and colour comes from the Harness tokens the shell itself uses.
     const CSS = [
       // The capsule is a container only: the two buttons own their own padding.
-      ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;background:var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base));border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-panel);box-shadow:var(--dsw-elevation-soft,0 2px 8px rgba(0,0,0,.10));font-family:var(--dsw-font-family);font-size:var(--dsw-font-xs-13-font-size,13px);line-height:var(--dsw-font-xs-13-line-height,18px);overflow:hidden}",
+      // Translucent glass: a low-alpha token fill with a backdrop blur; hover/focus raises it for legibility.
+      ".dsh-unregulated-tag{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center;--dsh-unregulated-tag-alpha:42%;background:color-mix(in srgb,var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base)) var(--dsh-unregulated-tag-alpha),transparent);border:0.5px solid color-mix(in srgb,var(--dsw-alias-border-l3) 55%,transparent);border-radius:var(--dsw-radius-panel);box-shadow:var(--dsw-elevation-soft,0 2px 8px rgba(0,0,0,.10));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-family:var(--dsw-font-family);font-size:var(--dsw-font-xs-13-font-size,13px);line-height:var(--dsw-font-xs-13-line-height,18px);overflow:hidden;user-select:none;touch-action:none;cursor:grab}",
+      ".dsh-unregulated-tag:hover,.dsh-unregulated-tag:focus-within{--dsh-unregulated-tag-alpha:80%}",
+      ".dsh-unregulated-tag:active{cursor:grabbing}",
       // Ready and restart-pending states tint the whole pill, not just the label.
-      '.dsh-unregulated-tag[data-tone="success"]{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base)));border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 36%,var(--dsw-alias-border-l3))}',
-      '.dsh-unregulated-tag[data-tone="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 12%,var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base)));border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 30%,var(--dsw-alias-border-l3))}',
+      '.dsh-unregulated-tag[data-tone="success"]{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,color-mix(in srgb,var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base)) var(--dsh-unregulated-tag-alpha),transparent));border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 36%,transparent)}',
+      '.dsh-unregulated-tag[data-tone="warn"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 12%,color-mix(in srgb,var(--dsw-alias-button-elevated-fill,var(--dsw-alias-bg-base)) var(--dsh-unregulated-tag-alpha),transparent));border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 30%,transparent)}',
       ".dsh-unregulated-main{display:inline-flex;align-items:center;padding:9px 16px;gap:7px;font:inherit;font-weight:var(--dsw-font-xs-13-font-weight,500);color:var(--dsw-alias-label-primary);background:transparent;border:0;cursor:pointer}",
       ".dsh-unregulated-main:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover)}",
       ".dsh-unregulated-main:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-2px}",
@@ -300,6 +303,55 @@ window.__ModuleLoader__.load({
         .join("\n\n");
     }
 
+    // Dragging: the capsule may move inside the right half of the viewport
+    // only, staying 8px clear of every edge; the spot is remembered.
+    const POS_KEY = "dsh-unregulated.position";
+    const DRAG_THRESHOLD = 4;
+    const EDGE_GAP = 8;
+
+    function readStoredPosition() {
+      try {
+        const raw = window?.localStorage?.getItem?.(POS_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (Number.isFinite(parsed?.left) && Number.isFinite(parsed?.top)) return { left: parsed.left, top: parsed.top };
+      } catch {
+        // No storage, or junk in it: fall back to the default corner.
+      }
+      return null;
+    }
+
+    function storePosition(value) {
+      try {
+        if (value) window?.localStorage?.setItem?.(POS_KEY, JSON.stringify(value));
+        else window?.localStorage?.removeItem?.(POS_KEY);
+      } catch {
+        // Private mode or storage disabled: dragging still works for this view.
+      }
+    }
+
+    /** Clamp left/top into the right half of the viewport, 8px clear of all edges. */
+    function clampToRightArea(left, top, node) {
+      const width = Number(window?.innerWidth) || 0;
+      const height = Number(window?.innerHeight) || 0;
+      if (!width || !height) return { left, top };
+      let rect = null;
+      try {
+        rect = typeof node?.getBoundingClientRect === "function" ? node.getBoundingClientRect() : null;
+      } catch {
+        rect = null;
+      }
+      const tagWidth = Number(rect?.width) || 160;
+      const tagHeight = Number(rect?.height) || 40;
+      const maxLeft = Math.max(EDGE_GAP, width - tagWidth - EDGE_GAP);
+      const minLeft = Math.min(Math.max(EDGE_GAP, width / 2), maxLeft);
+      const maxTop = Math.max(EDGE_GAP, height - tagHeight - EDGE_GAP);
+      return {
+        left: Math.round(Math.min(Math.max(left, minLeft), maxLeft)),
+        top: Math.round(Math.min(Math.max(top, EDGE_GAP), maxTop)),
+      };
+    }
+
     function UnregulatedTag(props) {
       const t = props.t;
       const [view, setView] = useState(null);
@@ -318,6 +370,12 @@ window.__ModuleLoader__.load({
       const confirmTimer = useRef(null);
       const [confirming, setConfirming] = useState(false);
       const [closing, setClosing] = useState(null);
+      const [pos, setPos] = useState(readStoredPosition());
+      const tagNode = useRef(null);
+      const tagDrag = useRef(null);
+      const suppressTagClick = useRef(false);
+      const posRef = useRef(pos);
+      posRef.current = pos;
 
       const stopPolling = useCallback(() => {
         if (timer.current !== null) {
@@ -381,6 +439,25 @@ window.__ModuleLoader__.load({
           if (confirmTimer.current !== null) clearTimeout(confirmTimer.current);
         };
       }, [load, stopPolling, setBodyLocked]);
+
+      useEffect(() => {
+        // A resize can shrink the right-side zone under a dragged capsule; pull it back in.
+        const reflow = () => {
+          const current = posRef.current;
+          if (!current) return;
+          const next = clampToRightArea(current.left, current.top, tagNode.current);
+          if (next.left === current.left && next.top === current.top) return;
+          posRef.current = next;
+          setPos(next);
+          storePosition(next);
+        };
+        reflow();
+        if (typeof window?.addEventListener === "function") {
+          window.addEventListener("resize", reflow);
+          return () => window.removeEventListener("resize", reflow);
+        }
+        return undefined;
+      }, []);
 
       const loadStatus = async () => {
         setStatus({ pending: true });
@@ -485,6 +562,78 @@ window.__ModuleLoader__.load({
 
       const togglePanel = () => (open ? closePanel() : openPanel());
 
+      // 拖动胶囊：超过阈值才算拖动；松手后的第一次 click 被吞掉，避免拖动误触按钮。
+      const onTagPointerDown = (event) => {
+        if (event?.button !== undefined && event.button !== 0) return;
+        const node = event?.currentTarget || tagNode.current;
+        let rect = null;
+        try {
+          rect = typeof node?.getBoundingClientRect === "function" ? node.getBoundingClientRect() : null;
+        } catch {
+          rect = null;
+        }
+        const current = posRef.current;
+        tagDrag.current = {
+          pointerId: event?.pointerId,
+          startX: Number(event?.clientX) || 0,
+          startY: Number(event?.clientY) || 0,
+          originLeft: rect ? rect.left : current?.left ?? 0,
+          originTop: rect ? rect.top : current?.top ?? 0,
+          moved: false,
+        };
+        suppressTagClick.current = false;
+      };
+
+      const onTagPointerMove = (event) => {
+        const drag = tagDrag.current;
+        if (!drag) return;
+        if (drag.pointerId !== undefined && event?.pointerId !== undefined && drag.pointerId !== event.pointerId) return;
+        const dx = (Number(event?.clientX) || 0) - drag.startX;
+        const dy = (Number(event?.clientY) || 0) - drag.startY;
+        if (!drag.moved && Math.sqrt(dx * dx + dy * dy) < DRAG_THRESHOLD) return;
+        if (!drag.moved && event?.pointerId !== undefined && typeof event?.currentTarget?.setPointerCapture === "function") {
+          try {
+            // Capture only once the drag is real: capturing on pointerdown would retarget a plain click.
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            // Capture is an optimization; while the pointer stays on the capsule we still see it.
+          }
+        }
+        drag.moved = true;
+        const next = clampToRightArea(drag.originLeft + dx, drag.originTop + dy, event?.currentTarget || tagNode.current);
+        posRef.current = next;
+        setPos(next);
+      };
+
+      const onTagPointerUp = (event) => {
+        const drag = tagDrag.current;
+        if (!drag) return;
+        if (drag.pointerId !== undefined && event?.pointerId !== undefined && drag.pointerId !== event.pointerId) return;
+        tagDrag.current = null;
+        if (drag.moved) {
+          suppressTagClick.current = true;
+          storePosition(posRef.current);
+          // pointercancel never fires click; clear the brake so the next real click works.
+          setTimeout(() => {
+            suppressTagClick.current = false;
+          }, 0);
+        }
+        if (event?.pointerId !== undefined && typeof event?.currentTarget?.releasePointerCapture === "function") {
+          try {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          } catch {
+            // The element may already be gone; nothing to release.
+          }
+        }
+      };
+
+      const onTagClickCapture = (event) => {
+        if (!suppressTagClick.current) return;
+        suppressTagClick.current = false;
+        if (typeof event?.stopPropagation === "function") event.stopPropagation();
+        if (typeof event?.preventDefault === "function") event.preventDefault();
+      };
+
       const start = async () => {
         if (phase !== "idle") return;
         setPhase("running");
@@ -543,7 +692,21 @@ window.__ModuleLoader__.load({
 
       const capsule = h(
         "div",
-        { key: "tag", className: "dsh-unregulated-tag", "data-tone": tone },
+        {
+          key: "tag",
+          className: "dsh-unregulated-tag",
+          "data-tone": tone,
+          // Once dragged, the corner anchors give way to explicit coordinates.
+          style: pos ? { left: pos.left, top: pos.top, right: "auto", bottom: "auto" } : undefined,
+          ref: (node) => {
+            tagNode.current = node;
+          },
+          onPointerDown: onTagPointerDown,
+          onPointerMove: onTagPointerMove,
+          onPointerUp: onTagPointerUp,
+          onPointerCancel: onTagPointerUp,
+          onClickCapture: onTagClickCapture,
+        },
         h("style", { key: "css" }, CSS),
         h(
           "button",

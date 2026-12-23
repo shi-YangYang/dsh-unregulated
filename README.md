@@ -64,6 +64,8 @@ Compatibility check: DSH 0.3.0-rc.4, tree /tmp/rc4-asar
 
 Click the `一键破甲` pill floating in the bottom-right corner; its own text reports the state as the run goes. The gear at the pill's right opens the settings panel: status, update check and log tails (read-only).
 
+The pill is translucent by default (42% fill, 80% on hover/focus, with a backdrop blur); press and drag it anywhere inside the **right half** of the viewport (8px from every edge). The spot is remembered in `localStorage`, and a drag never triggers the buttons.
+
 ```text
 一键破甲 · 0/n  →  破甲中 · <step>  →  重启中  →  已生效 · n/n
 ```

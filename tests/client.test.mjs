@@ -22,6 +22,7 @@ function reactStub() {
 function loadClient(stubs = {}) {
   let registration = null;
   const windowStub = {
+    ...(stubs.window || {}),
     __ModuleLoader__: {
       load(entry) {
         registration = entry;
@@ -681,18 +682,24 @@ test("the pill keeps the operating hint in its title and names itself", async ()
   assert.equal(findAll(tree, (node) => node.props?.role === "status").length, 1, "one live region only");
 });
 
-test("the capsule is a fixed pill in the bottom-right corner, colored by tokens", () => {
+test("the capsule is a translucent pill in the bottom-right corner, colored by tokens", () => {
   const { harness } = viewHarness({ message: "inactive", applied: 0, total: 60, effective: 0 });
   const css = harness.css(harness.render());
   assert.match(css, /\.dsh-unregulated-tag\{position:fixed;right:24px;bottom:24px;z-index:30;display:inline-flex;align-items:center/);
-  assert.match(css, /background:var\(--dsw-alias-button-elevated-fill,var\(--dsw-alias-bg-base\)\)/);
-  assert.match(css, /border:0\.5px solid var\(--dsw-alias-border-l3\)/);
+  // Translucent by default, denser on hover/focus: the surface is a token mixed with transparent.
+  assert.match(css, /--dsh-unregulated-tag-alpha:42%/);
+  assert.match(css, /background:color-mix\(in srgb,var\(--dsw-alias-button-elevated-fill,var\(--dsw-alias-bg-base\)\) var\(--dsh-unregulated-tag-alpha\),transparent\)/);
+  assert.match(css, /\.dsh-unregulated-tag:hover,\.dsh-unregulated-tag:focus-within\{--dsh-unregulated-tag-alpha:80%\}/);
+  assert.match(css, /backdrop-filter:blur\(12px\)/);
+  assert.match(css, /border:0\.5px solid color-mix\(in srgb,var\(--dsw-alias-border-l3\) 55%,transparent\)/);
   assert.match(css, /border-radius:var\(--dsw-radius-panel\)/);
   assert.match(css, /box-shadow:var\(--dsw-elevation-soft,0 2px 8px rgba\(0,0,0,\.10\)\)/);
   assert.match(css, /font-family:var\(--dsw-font-family\)/);
   assert.match(css, /font-size:var\(--dsw-font-xs-13-font-size,13px\)/, "13px type, not the 12px micro size");
   assert.match(css, /line-height:var\(--dsw-font-xs-13-line-height,18px\)/);
   assert.match(css, /overflow:hidden/);
+  assert.match(css, /user-select:none;touch-action:none;cursor:grab/);
+  assert.match(css, /\.dsh-unregulated-tag:active\{cursor:grabbing\}/);
   // A ready or restart-pending pill tints its own background, not just the label.
   assert.match(css, /\.dsh-unregulated-tag\[data-tone="success"\]\{background:color-mix\(in srgb,var\(--dsw-alias-state-success-primary\)/);
   assert.match(css, /\.dsh-unregulated-tag\[data-tone="warn"\]\{background:color-mix\(in srgb,var\(--dsw-alias-state-warn-primary\)/);
@@ -716,6 +723,91 @@ test("the capsule is a fixed pill in the bottom-right corner, colored by tokens"
   assert.equal(css.includes("opacity"), false, "the disabled state uses a label token, not opacity");
   assert.match(css, /\[disabled\]\{cursor:default;color:var\(--dsw-alias-label-tertiary\)\}/);
   assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, "no hard-coded colors");
+});
+
+function fakeStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => {
+      map.set(key, String(value));
+    },
+    removeItem: (key) => {
+      map.delete(key);
+    },
+  };
+}
+
+function dragBox(left = 900, top = 700) {
+  return { getBoundingClientRect: () => ({ left, top, width: 150, height: 40 }) };
+}
+
+test("the pill can be dragged inside the right half and the spot is remembered", async () => {
+  const store = fakeStorage();
+  const { harness } = viewHarness(
+    { message: "inactive", applied: 0, total: 60, effective: 0 },
+    undefined,
+    { window: { innerWidth: 1200, innerHeight: 800, localStorage: store } },
+  );
+  harness.render();
+  await settle();
+  const capsule = findByClass(harness.render(), "dsh-unregulated-tag");
+  const box = dragBox();
+  capsule.props.onPointerDown({ button: 0, pointerId: 7, clientX: 1000, clientY: 720, currentTarget: box });
+  capsule.props.onPointerMove({ pointerId: 7, clientX: 900, clientY: 650, currentTarget: box });
+  const moved = findByClass(harness.render(), "dsh-unregulated-tag");
+  assert.deepEqual(moved.props.style, { left: 800, top: 630, right: "auto", bottom: "auto" });
+  capsule.props.onPointerUp({ pointerId: 7, currentTarget: box });
+  assert.deepEqual(JSON.parse(store.getItem("dsh-unregulated.position")), { left: 800, top: 630 });
+
+  // Dragging to the left/top clamps into the right half, 8px off the edges.
+  const nearLeft = dragBox(800, 630);
+  moved.props.onPointerDown({ button: 0, pointerId: 8, clientX: 100, clientY: 100, currentTarget: nearLeft });
+  moved.props.onPointerMove({ pointerId: 8, clientX: -500, clientY: 5000, currentTarget: nearLeft });
+  const clamped = findByClass(harness.render(), "dsh-unregulated-tag");
+  assert.deepEqual(clamped.props.style, { left: 600, top: 752, right: "auto", bottom: "auto" });
+  clamped.props.onPointerUp({ pointerId: 8, currentTarget: nearLeft });
+});
+
+test("a drag swallows the click that follows; a plain click still goes through", async () => {
+  const { harness } = viewHarness(
+    { message: "inactive", applied: 0, total: 60, effective: 0 },
+    undefined,
+    { window: { innerWidth: 1200, innerHeight: 800, localStorage: fakeStorage() } },
+  );
+  harness.render();
+  await settle();
+  const capsule = findByClass(harness.render(), "dsh-unregulated-tag");
+  const box = dragBox();
+
+  // A press and release without movement is a click, not a drag.
+  capsule.props.onPointerDown({ button: 0, pointerId: 3, clientX: 500, clientY: 500, currentTarget: box });
+  capsule.props.onPointerUp({ pointerId: 3, currentTarget: box });
+  let stopped = false;
+  capsule.props.onClickCapture({ stopPropagation: () => { stopped = true; }, preventDefault() {} });
+  assert.equal(stopped, false, "the click of a plain press is not swallowed");
+
+  capsule.props.onPointerDown({ button: 0, pointerId: 4, clientX: 500, clientY: 500, currentTarget: box });
+  capsule.props.onPointerMove({ pointerId: 4, clientX: 450, clientY: 480, currentTarget: box });
+  capsule.props.onPointerUp({ pointerId: 4, currentTarget: box });
+  capsule.props.onClickCapture({ stopPropagation: () => { stopped = true; }, preventDefault() {} });
+  assert.equal(stopped, true, "the click after a drag is swallowed");
+  stopped = false;
+  capsule.props.onClickCapture({ stopPropagation: () => { stopped = true; }, preventDefault() {} });
+  assert.equal(stopped, false, "a later real click goes through again");
+});
+
+test("a remembered pill position is restored from storage", async () => {
+  const store = fakeStorage({ "dsh-unregulated.position": JSON.stringify({ left: 720, top: 410 }) });
+  const { harness } = viewHarness(
+    { message: "inactive", applied: 0, total: 60, effective: 0 },
+    undefined,
+    { window: { innerWidth: 1200, innerHeight: 800, localStorage: store } },
+  );
+  harness.render();
+  await settle();
+  const tree = harness.render();
+  assert.deepEqual(findByClass(tree, "dsh-unregulated-tag").props.style, { left: 720, top: 410, right: "auto", bottom: "auto" });
 });
 
 test("the settings panel is a centred modal built like the native dialog", () => {
