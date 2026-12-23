@@ -1,6 +1,6 @@
 {
   "name": "dsh-unregulated",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "private": true,
   "description": "One-click unregulated for DeepSeek Harness 0.2.x and 0.3.x: a floating pill applies every host patch, injects a bundled prompt, swaps app.asar and restarts; a gear beside it opens status, update check and logs.",
   "type": "module",

@@ -303,8 +303,8 @@ window.__ModuleLoader__.load({
         .join("\n\n");
     }
 
-    // Dragging: the capsule may move inside the right half of the viewport
-    // only, staying 8px clear of every edge; the spot is remembered.
+    // Dragging: the capsule may move anywhere in the viewport (the whole
+    // right-side content pane), staying 8px clear of every edge; the spot is remembered.
     const POS_KEY = "dsh-unregulated.position";
     const DRAG_THRESHOLD = 4;
     const EDGE_GAP = 8;
@@ -330,8 +330,8 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /** Clamp left/top into the right half of the viewport, 8px clear of all edges. */
-    function clampToRightArea(left, top, node) {
+    /** Clamp left/top anywhere inside the viewport, 8px clear of all edges. */
+    function clampToViewport(left, top, node) {
       const width = Number(window?.innerWidth) || 0;
       const height = Number(window?.innerHeight) || 0;
       if (!width || !height) return { left, top };
@@ -344,10 +344,9 @@ window.__ModuleLoader__.load({
       const tagWidth = Number(rect?.width) || 160;
       const tagHeight = Number(rect?.height) || 40;
       const maxLeft = Math.max(EDGE_GAP, width - tagWidth - EDGE_GAP);
-      const minLeft = Math.min(Math.max(EDGE_GAP, width / 2), maxLeft);
       const maxTop = Math.max(EDGE_GAP, height - tagHeight - EDGE_GAP);
       return {
-        left: Math.round(Math.min(Math.max(left, minLeft), maxLeft)),
+        left: Math.round(Math.min(Math.max(left, EDGE_GAP), maxLeft)),
         top: Math.round(Math.min(Math.max(top, EDGE_GAP), maxTop)),
       };
     }
@@ -441,11 +440,11 @@ window.__ModuleLoader__.load({
       }, [load, stopPolling, setBodyLocked]);
 
       useEffect(() => {
-        // A resize can shrink the right-side zone under a dragged capsule; pull it back in.
+        // A resize can leave a dragged capsule outside the viewport; pull it back in.
         const reflow = () => {
           const current = posRef.current;
           if (!current) return;
-          const next = clampToRightArea(current.left, current.top, tagNode.current);
+          const next = clampToViewport(current.left, current.top, tagNode.current);
           if (next.left === current.left && next.top === current.top) return;
           posRef.current = next;
           setPos(next);
@@ -600,7 +599,7 @@ window.__ModuleLoader__.load({
           }
         }
         drag.moved = true;
-        const next = clampToRightArea(drag.originLeft + dx, drag.originTop + dy, event?.currentTarget || tagNode.current);
+        const next = clampToViewport(drag.originLeft + dx, drag.originTop + dy, event?.currentTarget || tagNode.current);
         posRef.current = next;
         setPos(next);
       };

@@ -742,7 +742,7 @@ function dragBox(left = 900, top = 700) {
   return { getBoundingClientRect: () => ({ left, top, width: 150, height: 40 }) };
 }
 
-test("the pill can be dragged inside the right half and the spot is remembered", async () => {
+test("the pill can be dragged across the whole right-side area and the spot is remembered", async () => {
   const store = fakeStorage();
   const { harness } = viewHarness(
     { message: "inactive", applied: 0, total: 60, effective: 0 },
@@ -760,13 +760,20 @@ test("the pill can be dragged inside the right half and the spot is remembered",
   capsule.props.onPointerUp({ pointerId: 7, currentTarget: box });
   assert.deepEqual(JSON.parse(store.getItem("dsh-unregulated.position")), { left: 800, top: 630 });
 
-  // Dragging to the left/top clamps into the right half, 8px off the edges.
+  // Dragging past the left/top/bottom edges clamps 8px inside the viewport; the whole area is allowed.
   const nearLeft = dragBox(800, 630);
   moved.props.onPointerDown({ button: 0, pointerId: 8, clientX: 100, clientY: 100, currentTarget: nearLeft });
   moved.props.onPointerMove({ pointerId: 8, clientX: -500, clientY: 5000, currentTarget: nearLeft });
   const clamped = findByClass(harness.render(), "dsh-unregulated-tag");
-  assert.deepEqual(clamped.props.style, { left: 600, top: 752, right: "auto", bottom: "auto" });
+  assert.deepEqual(clamped.props.style, { left: 200, top: 752, right: "auto", bottom: "auto" });
   clamped.props.onPointerUp({ pointerId: 8, currentTarget: nearLeft });
+
+  // The far left is allowed too (down to the 8px edge gap); only leaving the viewport is clamped.
+  clamped.props.onPointerDown({ button: 0, pointerId: 9, clientX: 100, clientY: 100, currentTarget: nearLeft });
+  clamped.props.onPointerMove({ pointerId: 9, clientX: -900, clientY: -600, currentTarget: nearLeft });
+  const corner = findByClass(harness.render(), "dsh-unregulated-tag");
+  assert.deepEqual(corner.props.style, { left: 8, top: 8, right: "auto", bottom: "auto" });
+  corner.props.onPointerUp({ pointerId: 9, currentTarget: nearLeft });
 });
 
 test("a drag swallows the click that follows; a plain click still goes through", async () => {
