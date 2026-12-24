@@ -28,7 +28,7 @@ This bundle carries the whole engine itself — unpacking, the 82 patches, the c
 
 ## Install
 
-Compatible with DSH 0.2.x and 0.3.0 (verified on 0.3.0-rc.4: 69 of 82 patches land, 12 are not applicable in this layout, 1 needs a third-party preset). Install this bundle in the profile that runs the desktop app:
+Compatible with DSH 0.2.x and 0.3.0 (verified identically on 0.3.0-rc.4 and rc.5: 69 of 82 patches land, 12 are not applicable in this layout, 1 needs a third-party preset). Install this bundle in the profile that runs the desktop app:
 
 ```bash
 # inside the DSH profile that runs the desktop app
@@ -48,10 +48,10 @@ After a DSH upgrade, first check the patch table against an **unpatched** host t
 
 ```sh
 # extract the new app.asar to a directory (with dsh/ and lib/main.js)
-node scripts/compat-check.mjs --tree /tmp/rc4-asar
+node scripts/compat-check.mjs --tree /tmp/rc5-asar
 node scripts/compat-check.mjs --live        # the currently installed host
 
-Compatibility check: DSH 0.3.0-rc.4, tree /tmp/rc4-asar
+Compatibility check: DSH 0.3.0-rc.5, tree /tmp/rc5-asar
 82 patches: pending 62 · satisfied 7 · not applicable 12 · missing file 1
 ```
 

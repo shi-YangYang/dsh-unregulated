@@ -28,7 +28,7 @@ DeepSeek Harness（DSH）把模型行为拆在三层：组装好的系统提示�
 
 ## 安装
 
-兼容 DSH 0.2.x 与 0.3.0（0.3.0-rc.4 实测：69 条生效，12 条不适用，1 条第三方预设缺文件；补丁表同版本锚点并存，按实际源码命中）。需要桌面版。在运行桌面版的 profile 里安装本插件：
+兼容 DSH 0.2.x 与 0.3.0（0.3.0-rc.4 / rc.5 实测一致：69 条生效，12 条不适用，1 条第三方预设缺文件；补丁表同版本锚点并存，按实际源码命中）。需要桌面版。在运行桌面版的 profile 里安装本插件：
 
 ```bash
 # 在运行桌面版的 DSH profile 内
@@ -48,10 +48,10 @@ DSH 升级后，先对一份**未打补丁的新宿主**看看补丁表还对不
 
 ```sh
 # 把新版的 app.asar 解出来（含 dsh/ 与 lib/main.js）
-node scripts/compat-check.mjs --tree /tmp/rc4-asar
+node scripts/compat-check.mjs --tree /tmp/rc5-asar
 node scripts/compat-check.mjs --live        # 当前已安装的宿主
 
-兼容检查：DSH 0.3.0-rc.4 · 树 /tmp/rc4-asar
+兼容检查：DSH 0.3.0-rc.5 · 树 /tmp/rc5-asar
 补丁 82 条：可打 62 · 已满足 7 · 不适用 12 · 缺文件 1
 ```
 

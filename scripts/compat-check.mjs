@@ -2,7 +2,7 @@
 /**
  * 兼容检查：用引擎自己的判定，对一份**未打补丁的 DSH 树**或当前宿主汇报 82 条补丁的落点。
  *
- *   node scripts/compat-check.mjs --tree /tmp/rc4-asar   # 解包出来的 app 目录（含 dsh/ 与 lib/main.js）
+ *   node scripts/compat-check.mjs --tree /tmp/rc5-asar   # 解包出来的 app 目录（含 dsh/ 与 lib/main.js）
  *   node scripts/compat-check.mjs --live                 # 当前安装的宿主（只读：只读文件，不改写）
  *   node scripts/compat-check.mjs --tree ... --json
  *
