@@ -400,3 +400,16 @@ rc.5 的 `app.asar` 解到 `/tmp/rc5-asar` 后用 `compat-check --tree` 核对�
 - 引擎 `patchStatus` 在 `@deepseek-ai` 包层：pending 58 · applied 6 · na 16 · missing_file 2（与 rc.4 基线相同）
 - 当前宿主：69/69 生效
 - 无锚点需要重写；文档与版本同步，版本 1.5.5
+
+### 3.13 DSH 0.4.0-rc.1 兼容核验与重新对锚（2026-12-27）
+
+本地 DSH 从 0.3.0-rc.5 升到 0.4.0-rc.1。解出 `/tmp/dsh040-asar` 后，`compat-check --tree` 首次报 1 条锚点失效：
+
+- **#19 TOOL_RESULT_PRUNER_DISABLED**：`pruneContent(blocks)` 改成 `pruneContent(blocks, limits)`，新增局部 `config = limits === void 0 ? this.config : resolveConfig(limits)`，阈值判断改用 `config.thresholdChars`。新增 0.4.0 锚点（原 0.3.0 锚点保留）。
+- **#60 OFFICIAL_RUN_CODE_APPROVAL_NEUTRAL**（首次检查未报 stale，但 live 状态从 applied 掉成 na）：program 的加宽句从 `ptc-registry` 回到共享的 `dsh-sandbox/lib/index.js`（`dsh-exec-host/lib/daemon.js` 内联一份），`escalationGuidance` 改为 "…and its nested tool calls…"，且 `ptc-registry` 另有 `lib/types/ptc.js` 副本。补齐：目标键加入 `escalation`、新建 `exec-host-daemon`、`ptc-registry` 增加 types 副本、新增该句新措辞锚点。
+
+修完后：
+
+- 干净 rc.1 树：`补丁 82 条：可打 62 · 已满足 7 · 不适用 12 · 缺文件 1`，无锚点失效
+- 已打补丁宿主：2 条待打（#19、#60）→ 重新应用后 69 条生效
+- 测试新增两条（0.4.0 两处漂移、新键解析）；版本 1.6.0
